@@ -56,12 +56,30 @@ class DailyRhythmTest {
 
     @Test
     fun `nothing accrues before the wake time or outside the allowed hours`() {
-        val h = personas.first { it.wakeDelayMs >= 30 * minute }
+        val h = personas.first { DailyRhythm.wakeDelayMs(it, monday.toEpochDay()) >= 30 * minute }
+        val wake = DailyRhythm.wakeDelayMs(h, monday.toEpochDay())
         val pace = DailyRhythm.pace(h, 7, 23)
-        assertEquals(0.0, pace.at(at(monday, 7, 1)), 0.0)
+        assertEquals(0.0, pace.at(at(monday, 7) + wake - minute), 0.0)
+        assertTrue("awake after the wake time", pace.at(at(monday, 7) + wake + 10 * minute) > 0.0)
         assertEquals(0.0, pace.at(at(monday, 3)), 0.0)
         assertEquals(0.0, pace.at(at(monday, 23, 30)), 0.0)
         assertTrue("awake by midday", pace.at(at(monday, 13)) > 0.0)
+    }
+
+    @Test
+    fun `the wake time moves from day to day`() {
+        // #322 review: with one wake time, about half the personas started within two minutes of
+        // the same time on most days.
+        for (h in personas) {
+            val wakes = (0 until 28).map { DailyRhythm.wakeDelayMs(h, monday.plusDays(it.toLong()).toEpochDay()) }
+            val median = wakes.sorted()[wakes.size / 2]
+            val nearMedian = wakes.count { kotlin.math.abs(it - median) <= 5 * minute }
+            assertTrue("${h.key}: $nearMedian of 28 days within 5 min of the median", nearMedian <= 10)
+            val atOpen = wakes.count { it < minute }
+            assertTrue("${h.key}: $atOpen of 28 days start as the window opens", atOpen <= 3)
+            val mean = wakes.average()
+            assertTrue("${h.key}: mean ${mean / minute} min vs ${h.wakeDelayMs / minute}", mean <= h.wakeDelayMs + 50 * minute)
+        }
     }
 
     @Test
@@ -87,10 +105,11 @@ class DailyRhythmTest {
 
     @Test
     fun `time until saved accounts for the wait before waking`() {
-        val h = personas.first { it.wakeDelayMs >= 60 * minute }
+        val h = personas.first { DailyRhythm.wakeDelayMs(it, monday.toEpochDay()) >= 60 * minute }
+        val wake = DailyRhythm.wakeDelayMs(h, monday.toEpochDay())
         val budget = ActionBudget.holding(0.0, at(monday, 7)).also { it.pace = DailyRhythm.pace(h, 7, 23) }
         val wait = budget.msUntil(1.0, 60)
-        assertTrue("waits past the wake time (${h.wakeDelayMs / minute} min): ${wait / minute} min", wait >= h.wakeDelayMs)
+        assertTrue("waits past the wake time (${wake / minute} min): ${wait / minute} min", wait >= wake)
         assertTrue(wait < 6 * hour)
     }
 }

@@ -597,6 +597,41 @@ class PoisonEngineLoopTest {
     }
 
     @Test
+    fun `changing the allowed hours mid-wait ends the wait`() = runTest {
+        // #322 review: a break drawn to last until the old window's next opening outlasted
+        // widened hours, since only the wait for the budget ended on a change of hours.
+        val clock = FakeClock(noonEpochMs())
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val search = countingSearch()
+        var settings = baseProfile.copy(intensity = IntensityLevel.LOW)
+        engine = buildEngine(
+            clock,
+            profile = settings,
+            loopDispatcher = dispatcher,
+            scheduler = slowScheduler(),
+            searchModule = search,
+            profileNow = { settings },
+        )
+        engine.setOnLongPause { }
+        engine.start()
+        engine.setCachedConstraintStateForTest(transport = NetworkTransport.WIFI, charging = false)
+        // Stopped in finally: a failed check would otherwise leave the loop running in virtual
+        // time, and the test would hang instead of failing.
+        try {
+            advanceVirtualTime(clock, scheduler = testScheduler, by = 60_000)
+            coVerify(exactly = 1) { search.onAction(any()) }
+
+            settings = settings.copy(allowedHoursEnd = (settings.allowedHoursEnd + 1) % 24)
+            advanceVirtualTime(clock, scheduler = testScheduler, by = 2 * 60_000)
+
+            coVerify(exactly = 2) { search.onAction(any()) }
+        } finally {
+            engine.stop()
+            advanceVirtualTime(clock, scheduler = testScheduler, by = 100)
+        }
+    }
+
+    @Test
     fun `plugging in with the charging boost Off leaves the wait alone`() = runTest {
         val clock = FakeClock(noonEpochMs())
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -732,10 +767,14 @@ class PoisonEngineLoopTest {
         // exception, exercising the crash-guard teardown rather than a normal resign.
         profileThrows: Boolean = false,
         customDns: com.fauxx.engine.dns.CustomDns = com.fauxx.engine.dns.CustomDns.NONE,
+        /** When set, the profile read at each call, for tests that change settings mid-run. */
+        profileNow: (() -> PoisonProfile)? = null,
     ): PoisonEngine {
         val profileRepo: PoisonProfileRepository = mockk {
             if (profileThrows) {
                 every { getProfile() } throws RuntimeException("boom: corrupt profile read")
+            } else if (profileNow != null) {
+                every { getProfile() } answers { profileNow() }
             } else {
                 every { getProfile() } returns profile
             }

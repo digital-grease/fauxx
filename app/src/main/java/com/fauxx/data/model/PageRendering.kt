@@ -10,8 +10,8 @@ package com.fauxx.data.model
  * page is really drawn, so it is a setting.
  *
  * - [ALL_PAGES]: every synthetic page is drawn. The default.
- * - [SEARCH_ONLY]: only search results pages are drawn; a result the search goes on to open is
- *   not, nor are the other modules' pages.
+ * - [SEARCH_ONLY]: only searches are drawn, from the first results page to the last page the
+ *   search opens from them, results and browsing on included. The other modules' pages are not.
  * - [OFF]: nothing is drawn, the behavior before this setting.
  */
 enum class PageRendering { ALL_PAGES, SEARCH_ONLY, OFF }

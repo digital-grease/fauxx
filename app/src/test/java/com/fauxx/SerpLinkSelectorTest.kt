@@ -127,4 +127,26 @@ class SerpLinkSelectorTest {
         assertTrue(SerpLinkSelector.parseHrefs("not json").isEmpty())
         assertTrue(SerpLinkSelector.parseHrefs("\"not an array\"").isEmpty())
     }
+
+    @Test
+    fun `parseLinks decodes links with their text, skipping entries with no address`() {
+        // #322 item 7: browsing on reads a link's text, since a shop's menu links departments by number.
+        val inner = """[{"h":"https://shop.example/b?node=1","t":"Health & Household"},""" +
+            """{"h":"https://shop.example/c"},null,{"t":"no address"}]"""
+        assertEquals(
+            listOf(
+                SerpLinkSelector.PageLink("https://shop.example/b?node=1", "Health & Household"),
+                SerpLinkSelector.PageLink("https://shop.example/c", ""),
+            ),
+            SerpLinkSelector.parseLinks(Gson().toJson(inner)),
+        )
+    }
+
+    @Test
+    fun `parseLinks is safe on null garbage and mismatched json`() {
+        assertTrue(SerpLinkSelector.parseLinks(null).isEmpty())
+        assertTrue(SerpLinkSelector.parseLinks("null").isEmpty())
+        assertTrue(SerpLinkSelector.parseLinks("not json").isEmpty())
+        assertTrue(SerpLinkSelector.parseLinks(Gson().toJson("""["a plain href"]""")).isEmpty())
+    }
 }

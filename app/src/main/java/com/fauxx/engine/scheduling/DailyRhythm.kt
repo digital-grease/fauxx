@@ -4,6 +4,7 @@ import com.fauxx.data.device.DeviceDeriver
 import java.time.LocalDate
 import java.util.Calendar
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
@@ -37,8 +38,9 @@ fun interface AccrualPace {
  *   way) times lognormal day-to-day variation ([SessionHabits.dailySpread]), each within
  *   [MIN_DAY_FACTOR]..[MAX_DAY_FACTOR], normalized so the mean over each calendar week (Monday to
  *   Sunday) is at most 1. The displayed rate holds as a weekly average (owner ruling on #322).
- * - **Day shape:** inside the allowed hours, nothing until the persona's wake time
- *   ([SessionHabits.wakeDelayMs] after the window opens), a linear ramp ([SessionHabits.rampMs]),
+ * - **Day shape:** inside the allowed hours, nothing until the day's wake time ([wakeDelayMs]:
+ *   the persona's [SessionHabits.wakeDelayMs] after the window opens, give or take a different
+ *   amount each day, [WAKE_JITTER_SD_MS]), a linear ramp ([SessionHabits.rampMs]),
  *   a plateau, and a linear wind-down ([SessionHabits.windDownMs]) to the window's end, skipped on
  *   late nights ([SessionHabits.lateNightChance]). The plateau is set so the day's total is the day
  *   factor times the rate times the window's length, up to [MAX_PLATEAU] times the rate, under
@@ -58,6 +60,13 @@ object DailyRhythm {
 
     /** Wake, ramp and wind-down together take at most this share of the window. */
     private const val MAX_SHAPED_SHARE = 0.6
+
+    /**
+     * Day-to-day spread of the wake time. With one wake time every day, a persona's first action
+     * landed within a couple of minutes of the same time on most days, weekends too, which no
+     * person does.
+     */
+    const val WAKE_JITTER_SD_MS = 45L * 60 * 1000
 
     private const val DOMAIN = "rhythm"
 
@@ -106,6 +115,19 @@ object DailyRhythm {
         return raw[(epochDay - monday).toInt()]
     }
 
+    /**
+     * How long after the window opens [epochDay]'s day starts for [habits]: the persona's wake
+     * delay plus a normal amount with [WAKE_JITTER_SD_MS], folded at zero so early days spread
+     * out instead of piling up at the window's start. Flat habits have none.
+     */
+    fun wakeDelayMs(habits: SessionHabits, epochDay: Long): Long {
+        if (habits.isFlat()) return 0L
+        val u1 = (DeviceDeriver.pick(habits.key, "$DOMAIN:wake:$epochDay:a", 0, 1_000_000) + 0.5) / 1_000_000
+        val u2 = (DeviceDeriver.pick(habits.key, "$DOMAIN:wake:$epochDay:b", 0, 1_000_000) + 0.5) / 1_000_000
+        val z = sqrt(-2.0 * ln(u1)) * cos(2.0 * PI * u2)
+        return abs(habits.wakeDelayMs + WAKE_JITTER_SD_MS * z).toLong()
+    }
+
     /** Whether [epochDay] is one of the persona's late nights, with no wind-down. */
     fun isLateNight(habits: SessionHabits, epochDay: Long): Boolean =
         DeviceDeriver.pick(habits.key, "$DOMAIN:late:$epochDay", 0, 1_000) < habits.lateNightChance * 1_000
@@ -134,7 +156,7 @@ object DailyRhythm {
                 val length = (end - start).coerceAtLeast(1L)
                 val day = epochDayOf(start)
                 val late = isLateNight(habits, day)
-                var wake = habits.wakeDelayMs
+                var wake = wakeDelayMs(habits, day)
                 var ramp = habits.rampMs
                 var windDown = if (late) 0L else habits.windDownMs
                 val shaped = wake + ramp + windDown

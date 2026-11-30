@@ -36,6 +36,17 @@ class LandingPagesTest {
             "https://magazin.example/catalog/%D0%B0%D0%BF%D1%82%D0%B5%D0%BA%D0%B0/",
             "https://shop.example/hunting/rifles",
             "https://genealogy.example/dna/kits",
+            // #322 review: loans, debt, attorneys and LGBTQ+ were listed as excluded but not matched.
+            "https://bank.example/personal-loans/debt-consolidation",
+            "https://bank.example/credit-repair",
+            "https://shop.example/books/lgbtq-pride",
+            "https://shop.example/c/halal",
+            "https://banco.example/pr%C3%A9stamos-personales",
+            "https://seguros.example/seguro-de-decesos",
+            "https://banque.example/rachat-credit",
+            "https://magazin.example/kredity/",
+            // NFD splits й, so this never matched before the list was normalised like the URLs.
+            "https://magazin.example/catalog/" + java.net.URLEncoder.encode("малышей", "UTF-8") + "/",
         )
         for (url in sensitive) assertTrue(url, SensitivePurchases.mentions(url))
         val fine = listOf(
@@ -45,9 +56,57 @@ class LandingPagesTest {
             "https://shop.example/tools/hot-glue-gun",
             "https://shop.example/paris-travel-guide-book",
             "https://shop.example/kids/toys/lego",
+            // Credit cards and mortgages are curated landing pages; only credit repair is out.
+            "https://www.capitalone.com/credit-cards/",
+            "https://www.credit-agricole.fr/particulier/credit/immobilier/",
+            "https://boutique.example/pret-a-porter/robes",
             "not a url",
         )
         for (url in fine) assertFalse(url, SensitivePurchases.mentions(url))
+    }
+
+    @Test
+    fun `link text names a sensitive department where the address does not`() {
+        val sensitive = listOf(
+            "Health & Household", "Beer, Wine & Spirits", "Baby", "Pride Month", "Bébé", "Аптека",
+            // Menu text as the shops write it, plurals and Russian endings included.
+            "Cribs & Bassinets", "Strollers", "Cold, Cough & Flu", "Smoke Shop", "Gun Safes",
+            "Vins & Champagnes", "Lait infantile", "Paris sportifs", "Crédit conso",
+            "Puericultura", "Juguetes eróticos", "Bebidas alcohólicas", "Minicréditos",
+            "Товары для здоровья", "Аптеки", "Детское питание", "Товары для взрослых", "Микрозаймы", "Религия",
+        )
+        for (text in sensitive) assertTrue(text, SensitivePurchases.mentionsText(text))
+        val fine = listOf(
+            "Kitchen & Dining", "Camping & Hiking", "Video Games", "AMD Radeon RX 7600", "Hot glue gun",
+            "Tarjetas de crédito", "Crédito hipotecario", "Prêt-à-porter", "Электроника", "Спорт и отдых", "",
+        )
+        for (text in fine) assertFalse(text, SensitivePurchases.mentionsText(text))
+    }
+
+    @Test
+    fun `the retailers in the editorial lists count as shops`() {
+        for (host in listOf("www.amazon.com", "amazon.fr", "www2.hm.com", "listado.mercadolibre.com.mx", "www.wildberries.ru")) {
+            assertTrue(host, SensitivePurchases.isShop(host))
+        }
+        for (host in listOf("notamazon.com", "amazon.com.evil.example", "www.bbc.com")) assertFalse(host, SensitivePurchases.isShop(host))
+        // The list stays honest: every shop is still in some shipped list.
+        val hosts = corpusFiles.flatMap { file ->
+            JsonParser.parseString(file.readText()).asJsonArray.mapNotNull {
+                URI(it.asJsonObject.get("url").asString).host?.lowercase()?.removePrefix("www.")
+            }
+        }.toSet()
+        for (shop in SensitivePurchases.SHOPS) {
+            assertTrue("$shop is in no crawl list", hosts.any { it == shop || it.endsWith(".$shop") })
+        }
+    }
+
+    @Test
+    fun `on a shop's site a department is skipped by its link text, elsewhere it is not`() {
+        val manager = manager(SiteHabitsSource.NONE, editorial + shops + CrawlEntry("https://www.amazon.com/gp/bestsellers", "www.amazon.com", CategoryPool.ENTERTAINMENT))
+        assertTrue(manager.isSensitiveShopPage("https://www.amazon.com/b?node=3760901", "Health & Household"))
+        assertFalse(manager.isSensitiveShopPage("https://www.amazon.com/b?node=172282", "Electronics"))
+        assertTrue("a landing page's site is a shop too", manager.isSensitiveShopPage("https://pans1.example/c/wine-glasses"))
+        assertFalse("not a shop", manager.isSensitiveShopPage("https://cook1.example/b?node=1", "Health"))
     }
 
     @Test
@@ -66,6 +125,9 @@ class LandingPagesTest {
             "https://shop.example/bag", "https://shop.example/fr/panier", "https://shop.example/es/carrito",
             "https://shop.example/personal/korzina/", "https://shop.example/mon-compte/commandes",
             "https://shop.example/p/ultralight-tent-123",
+            // #322 review: links that put something in the cart, as shop platforms name them.
+            "https://shop.example/cart.php?action=add&product_id=12", "https://shop.example/addToCart.php?id=3",
+            "https://shop.example/p/thing?add-to-cart=12", "https://shop.example/cart.php",
         )
         assertEquals(
             listOf("https://shop.example/p/ultralight-tent-123"),

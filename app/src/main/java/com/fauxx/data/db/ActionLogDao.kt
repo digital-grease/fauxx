@@ -25,11 +25,12 @@ interface ActionLogDao {
     fun countSince(sinceMillis: Long): Flow<Int>
 
     /**
-     * Times of successful actions after [sinceMillis], oldest first: the engine rebuilds its action
-     * budget and hourly ceiling from them when it starts (#322), so a restart cannot reset either.
+     * Times of logged actions after [sinceMillis], failed ones included, oldest first: the engine
+     * rebuilds its action budget and hourly ceiling from them when it starts (#322), so a restart
+     * cannot reset either. Both count every logged action (owner ruling on #322).
      */
-    @Query("SELECT timestamp FROM action_log WHERE timestamp > :sinceMillis AND success = 1 ORDER BY timestamp ASC")
-    suspend fun successTimestampsSince(sinceMillis: Long): List<Long>
+    @Query("SELECT timestamp FROM action_log WHERE timestamp > :sinceMillis ORDER BY timestamp ASC")
+    suspend fun loggedTimestampsSince(sinceMillis: Long): List<Long>
 
     /** Delete all entries older than [beforeMillis]. */
     @Query("DELETE FROM action_log WHERE timestamp < :beforeMillis")

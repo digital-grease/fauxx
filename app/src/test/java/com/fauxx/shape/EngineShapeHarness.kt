@@ -322,8 +322,8 @@ internal class EngineShapeHarness(
         }
         override fun observeAll(): Flow<List<ActionLogEntity>> = flowOf(emptyList())
         override fun countSince(sinceMillis: Long): Flow<Int> = flowOf(0)
-        override suspend fun successTimestampsSince(sinceMillis: Long): List<Long> =
-            actions.filter { it.success && it.atMs > sinceMillis }.map { it.atMs }
+        override suspend fun loggedTimestampsSince(sinceMillis: Long): List<Long> =
+            actions.filter { it.atMs > sinceMillis }.map { it.atMs }
         override suspend fun deleteOlderThan(beforeMillis: Long) {}
         override suspend fun getAllForExport(): List<ActionLogEntity> = emptyList()
         override suspend fun countPerCategorySince(sinceMillis: Long): List<CategoryCount> = emptyList()
@@ -428,11 +428,12 @@ internal class EngineShapeHarness(
      * page's own links elsewhere; a click navigates.
      */
     private fun evaluate(js: String): String {
-        if (js == SerpLinkSelector.COLLECT_LINKS_JS && currentSerpEngine == null) {
+        val withText = js == SerpLinkSelector.COLLECT_LINKS_WITH_TEXT_JS
+        if ((js == SerpLinkSelector.COLLECT_LINKS_JS || withText) && currentSerpEngine == null) {
             val links = pageLinks(currentUrl ?: return gson.toJson(gson.toJson(emptyList<String>())))
             pageClickTargets.clear()
             for (link in links) pageClickTargets[SerpLinkSelector.buildClickJs(link)] = link
-            return gson.toJson(gson.toJson(links))
+            return gson.toJson(gson.toJson(if (withText) links.map { mapOf("h" to it, "t" to "") } else links))
         }
         pageClickTargets[js]?.let { href ->
             recordLoad(href, fromSearch = false)

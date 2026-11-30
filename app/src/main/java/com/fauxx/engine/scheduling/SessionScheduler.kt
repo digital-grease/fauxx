@@ -81,7 +81,7 @@ class SessionScheduler @Inject constructor(
     /** Running estimate of how long an action takes, which the pause sizing subtracts. */
     private var execEstimateMs = INITIAL_EXEC_ESTIMATE_MS
 
-    /** The run's allowed hours and rate, for the budget's daily rhythm. */
+    /** The allowed hours and rate last seen, for the budget's daily rhythm; see [follow]. */
     private var allowedStart = DEFAULT_QUIET_END
     private var allowedEnd = DEFAULT_QUIET_START
     private var runRate = 0
@@ -91,7 +91,7 @@ class SessionScheduler @Inject constructor(
         actionsPerHour: Int,
         allowedStart: Int,
         allowedEnd: Int,
-        successTimestamps: List<Long>,
+        loggedTimestamps: List<Long>,
     ) {
         this.allowedStart = allowedStart
         this.allowedEnd = allowedEnd
@@ -100,7 +100,7 @@ class SessionScheduler @Inject constructor(
         // volume, so the day's actions follow them.
         runRate = actionsPerHour
         budget = ActionBudget.replay(
-            nowMs, actionsPerHour, AllowedHours.windowStartMs(nowMs, allowedStart, allowedEnd), successTimestamps,
+            nowMs, actionsPerHour, AllowedHours.windowStartMs(nowMs, allowedStart, allowedEnd), loggedTimestamps,
             pace = rhythmPace(),
         )
         inSession = false
@@ -112,8 +112,9 @@ class SessionScheduler @Inject constructor(
         startBreakUntilMs = if (budget.canSpend()) 0L else nowMs + breakMs(actionsPerHour, nowMs)
     }
 
-    override fun msUntilAllowed(nowMs: Long, actionsPerHour: Int): Long {
+    override fun msUntilAllowed(nowMs: Long, actionsPerHour: Int, allowedStart: Int, allowedEnd: Int): Long {
         budget.accrue(nowMs, actionsPerHour)
+        follow(actionsPerHour, allowedStart, allowedEnd)
         val untilBudget = budget.msUntil(1.0, actionsPerHour)
         return maxOf(untilBudget, startBreakUntilMs - nowMs, 0L)
     }
@@ -149,10 +150,15 @@ class SessionScheduler @Inject constructor(
     ): Long {
         val nowMs = clock.currentTimeMillis()
         budget.accrue(nowMs, actionsPerHour)
+        // Every logged action spends one, failed ones too (owner ruling on #322: the unit is logged
+        // actions). Otherwise a dead network or a bot wall left the balance full, so no session
+        // ever ended and the failures repeated at think-pause speed with no breaks.
+        budget.spend()
+        // Failures are often instant, so only completed actions say how long one takes.
         if (success) {
-            budget.spend()
             execEstimateMs += EXEC_ESTIMATE_WEIGHT * (execMs.coerceIn(0L, MAX_EXEC_SAMPLE_MS) - execEstimateMs)
         }
+        follow(actionsPerHour, allowedStart, allowedEnd)
 
         val now = Calendar.getInstance().apply { timeInMillis = nowMs }
         if (!AllowedHours.isWithin(now.get(Calendar.HOUR_OF_DAY), allowedStart, allowedEnd)) {
@@ -198,6 +204,23 @@ class SessionScheduler @Inject constructor(
         Wait.THINK -> thinkMs(actionsPerHour)
         Wait.PAUSE -> pauseMs(actionsPerHour)
         Wait.BREAK -> breakMs(actionsPerHour, clock.currentTimeMillis())
+    }
+
+    /**
+     * Keep the day's shape in step with the settings: a change of the allowed hours, or of the rate
+     * across [MAX_RHYTHM_RATE], takes effect at once. Before, the shape stayed the one the run
+     * started with, so widened hours idled until the old window opened again, and a move to Max
+     * kept the rhythm, until something restarted the run. Called after accruing, so the time
+     * already passed is counted at the old shape.
+     */
+    private fun follow(actionsPerHour: Int, allowedStart: Int, allowedEnd: Int) {
+        val wasRhythm = runRate <= MAX_RHYTHM_RATE
+        val changed = allowedStart != this.allowedStart || allowedEnd != this.allowedEnd ||
+            (actionsPerHour <= MAX_RHYTHM_RATE) != wasRhythm
+        this.allowedStart = allowedStart
+        this.allowedEnd = allowedEnd
+        runRate = actionsPerHour
+        if (changed) budget.pace = rhythmPace()
     }
 
     /**

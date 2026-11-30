@@ -1,5 +1,6 @@
 package com.fauxx.engine.modules
 
+import androidx.annotation.Keep
 import com.google.gson.Gson
 import java.net.URI
 import kotlin.random.Random
@@ -90,6 +91,33 @@ object SerpLinkSelector {
         "(function(){var a=[];var l=document.links;" +
             "for(var i=0;i<l.length&&a.length<60;i++){var h=l[i].href;" +
             "if(h&&h.indexOf('http')===0){a.push(h);}}return JSON.stringify(a);})()"
+
+    /**
+     * Like [COLLECT_LINKS_JS], with each link's text (or its label, or its title), at most 200
+     * characters: `[{"h": href, "t": text}, ...]`. Browsing on reads it, since a shop's menu
+     * often links a department by number, and only its text says what it is (#322 item 7).
+     */
+    const val COLLECT_LINKS_WITH_TEXT_JS =
+        "(function(){var a=[];var l=document.links;" +
+            "for(var i=0;i<l.length&&a.length<60;i++){var h=l[i].href;" +
+            "if(h&&h.indexOf('http')===0){var t=(l[i].innerText||l[i].getAttribute('aria-label')||" +
+            "l[i].title||'');a.push({h:h,t:t.replace(/\\s+/g,' ').trim().substring(0,200)});}}" +
+            "return JSON.stringify(a);})()"
+
+    /** A link on a page and its text. */
+    data class PageLink(val href: String, val text: String)
+
+    /** Gson's view of one entry. @Keep: R8 would otherwise rename the fields in release builds. */
+    @Keep
+    private class RawLink(val h: String? = null, val t: String? = null)
+
+    /** Parse the result of [COLLECT_LINKS_WITH_TEXT_JS], as [parseHrefs] does; never throws. */
+    fun parseLinks(evalResult: String?): List<PageLink> = runCatching {
+        val inner: String = gson.fromJson(evalResult, String::class.java) ?: return emptyList()
+        gson.fromJson(inner, Array<RawLink>::class.java)?.mapNotNull { raw ->
+            raw?.h?.let { PageLink(it, raw.t.orEmpty()) }
+        }.orEmpty()
+    }.getOrDefault(emptyList())
 
     /**
      * JS that CLICKS the anchor whose resolved href equals [href], rather than

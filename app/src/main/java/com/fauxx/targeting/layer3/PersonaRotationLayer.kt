@@ -6,6 +6,7 @@ import com.fauxx.data.querybank.CategoryPool
 import com.fauxx.util.Clock
 import com.fauxx.util.SystemClockImpl
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,7 +79,7 @@ class PersonaRotationLayer @Inject constructor(
 
     val currentPersona: Flow<SyntheticPersona?> = _currentPersona.asStateFlow()
 
-    /** Persona that was current before the last rotation; in-memory only (see below). */
+    /** Persona that was current before the last automatic rotation, while it phases out (see below). */
     private val _previousPersona = MutableStateFlow<SyntheticPersona?>(null)
 
     /**
@@ -93,10 +94,12 @@ class PersonaRotationLayer @Inject constructor(
      * real human produces. Each channel therefore keeps serving the PREVIOUS persona
      * for a deterministic per-(persona, channel) lag of up to [CHANNEL_MAX_LAG_PERCENT]%
      * of that persona's own lifetime after rotation, so the new identity phases in
-     * channel by channel over days to weeks. The previous persona is held in memory
-     * only: after a process restart a channel still inside its lag window adopts the
-     * current persona early, which degrades smoothly (one fewer staggered step) rather
-     * than incoherently.
+     * channel by channel over days to weeks. A process restart keeps the stagger: the
+     * previous persona is read back from history with the current one
+     * ([ensureActivePersonaInternal]), unless the current one was adopted at once, and a
+     * rotation as the process starts phases out the last persona in history if it expired
+     * recently. Before, both left it unset, so every channel still inside its lag, the #322
+     * ones included, switched at the restart all at once.
      */
     fun personaForChannel(channel: PersonaChannel): SyntheticPersona? {
         if (!_enabled.value) return null
@@ -236,14 +239,22 @@ class PersonaRotationLayer @Inject constructor(
      */
     @androidx.annotation.VisibleForTesting
     internal suspend fun ensureActivePersonaInternal() {
-        val restored = restoreMostRecentActivePersona()
-        if (restored != null) {
-            _currentPersona.value = restored
+        val history = storedPersonas()
+        val now = clock.currentTimeMillis()
+        val index = history.indexOfFirst { it.persona.activeUntil > now }
+        if (index >= 0) {
+            val restored = history[index]
+            _previousPersona.value = history.getOrNull(index + 1)?.persona
+                ?.takeIf { !restored.adoptedAtOnce && phasingOut(it, restored.persona, now) }
+            _currentPersona.value = restored.persona
             Timber.d(
-                "Restored persona ${restored.name} from history (active until ${restored.activeUntil})"
+                "Restored persona ${restored.persona.name} from history (active until ${restored.persona.activeUntil})"
             )
         } else {
-            rotatePersonaInternal()
+            // A fresh process has no persona in memory: the last one stored is the one expiring,
+            // unless it expired long ago (Layer 3 off, or the phone off, for weeks).
+            val outgoing = history.firstOrNull()?.persona?.takeIf { now - it.activeUntil < maxLagMs(it) }
+            rotatePersonaInternal(outgoing = outgoing)
         }
     }
 
@@ -253,17 +264,59 @@ class PersonaRotationLayer @Inject constructor(
      * every entry has expired). Suspending because it touches the DAO. Internal for tests.
      */
     internal suspend fun restoreMostRecentActivePersona(): SyntheticPersona? {
-        val cutoff = clock.currentTimeMillis() - HISTORY_RETENTION_MS
-        val entries = runCatching { historyDao.getRecentByInsertOrder(cutoff) }.getOrNull() ?: return null
         val now = clock.currentTimeMillis()
-        // Ordered by insert order (id DESC): the most recently STORED persona — whether locally
-        // rotated or adopted from a paired device (#234) — is first. First deserializable entry
-        // whose activeUntil is in the future is the currently-active persona. For local-only
-        // history this equals createdAt order, so restore is unchanged for existing users.
-        return entries.asSequence()
-            .mapNotNull { runCatching { gson.fromJson(it.personaJson, SyntheticPersona::class.java) }.getOrNull() }
-            .firstOrNull { it.activeUntil > now }
+        return storedPersonas().firstOrNull { it.persona.activeUntil > now }?.persona
     }
+
+    /** A persona from history, and whether it was adopted on every channel at once. */
+    private class StoredPersona(val persona: SyntheticPersona, val adoptedAtOnce: Boolean)
+
+    /**
+     * The personas in history, most recently stored first: ordered by insert order (id DESC), so
+     * a persona adopted from a paired device (#234) comes before the one it replaced, whatever its
+     * `createdAt`. For local-only history this equals createdAt order. Entries that do not
+     * deserialize are skipped, and an unreadable history is empty.
+     */
+    private suspend fun storedPersonas(): List<StoredPersona> {
+        val cutoff = clock.currentTimeMillis() - HISTORY_RETENTION_MS
+        val entries = runCatching { historyDao.getRecentByInsertOrder(cutoff) }.getOrNull() ?: return emptyList()
+        return entries.mapNotNull { entry ->
+            runCatching {
+                val json = JsonParser.parseString(entry.personaJson).asJsonObject
+                val atOnce = json.get(ADOPTED_AT_ONCE)?.takeIf { it.isJsonPrimitive }?.asBoolean == true
+                StoredPersona(gson.fromJson(json, SyntheticPersona::class.java) ?: return@runCatching null, atOnce)
+            }.getOrNull()
+        }
+    }
+
+    /**
+     * [persona] as history stores it. A persona adopted on every channel at once (Rotate Now, or
+     * from a paired device) is marked, so a restart does not bring back the one it replaced. The
+     * mark is an extra key that every reader of [SyntheticPersona] ignores, so the schema and the
+     * entries already stored stay as they are.
+     */
+    private fun historyJson(persona: SyntheticPersona, adoptedAtOnce: Boolean): String =
+        if (!adoptedAtOnce) {
+            gson.toJson(persona)
+        } else {
+            gson.toJsonTree(persona).asJsonObject.apply { addProperty(ADOPTED_AT_ONCE, true) }.toString()
+        }
+
+    /**
+     * Whether [older], stored just before [current] (which was not adopted at once), is still
+     * phasing out at [now]: some channel is still inside its lag. An automatic rotation only ever
+     * replaces an expired persona, so one that was still live when [current] was created was
+     * replaced some other way; entries stored before the mark existed are told apart by that.
+     */
+    private fun phasingOut(older: SyntheticPersona, current: SyntheticPersona, now: Long): Boolean {
+        if (older.id == current.id || older.activeUntil > current.createdAt) return false
+        val sinceRotation = now - current.createdAt
+        return PersonaChannel.entries.any { sinceRotation < adoptionLagMs(current, it) }
+    }
+
+    /** The longest any channel lags behind a rotation to [persona]: [CHANNEL_MAX_LAG_PERCENT]% of its lifetime. */
+    private fun maxLagMs(persona: SyntheticPersona): Long =
+        (persona.activeUntil - persona.createdAt).coerceIn(0L, PersonaGenerator.MAX_LIFETIME_MS) * CHANNEL_MAX_LAG_PERCENT / 100
 
     /**
      * Adopt a persona received from a paired device as the active persona (#234), so paired
@@ -316,7 +369,7 @@ class PersonaRotationLayer @Inject constructor(
             _currentPersona.value = persona
             historyDao.insert(
                 PersonaHistoryEntity(
-                    personaJson = gson.toJson(persona),
+                    personaJson = historyJson(persona, adoptedAtOnce = true),
                     createdAt = persona.createdAt
                 )
             )
@@ -372,16 +425,20 @@ class PersonaRotationLayer @Inject constructor(
      * expiry ticker and [rotateNow] call.
      */
     @androidx.annotation.VisibleForTesting
-    internal suspend fun rotatePersonaInternal(immediateAdoption: Boolean = false) {
+    internal suspend fun rotatePersonaInternal(
+        immediateAdoption: Boolean = false,
+        /** The persona being replaced when none is in memory yet: a rotation as the process starts. */
+        outgoing: SyntheticPersona? = null,
+    ) {
         try {
             val newPersona = generator.generate()
             // Keep the outgoing persona so channels can phase the new one in
             // (see personaForChannel); a user-forced rotation adopts instantly.
-            _previousPersona.value = if (immediateAdoption) null else _currentPersona.value
+            _previousPersona.value = if (immediateAdoption) null else (_currentPersona.value ?: outgoing)
             _currentPersona.value = newPersona
             historyDao.insert(
                 PersonaHistoryEntity(
-                    personaJson = gson.toJson(newPersona),
+                    personaJson = historyJson(newPersona, adoptedAtOnce = immediateAdoption),
                     createdAt = newPersona.createdAt
                 )
             )
@@ -419,6 +476,9 @@ class PersonaRotationLayer @Inject constructor(
          * to soften.
          */
         internal const val CHANNEL_MAX_LAG_PERCENT = 20L
+
+        /** The history key that marks a persona adopted on every channel at once; see [historyJson]. */
+        private const val ADOPTED_AT_ONCE = "adoptedAtOnce"
 
         /**
          * The E9 persona blend as a pure function (also the unit-test seam for the
