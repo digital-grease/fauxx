@@ -46,7 +46,7 @@ import org.robolectric.annotation.Config
 /**
  * Per-hour rate-limit test for [PoisonEngine] `runLoop`.
  *
- * The engine tracks successful actions in a sliding [java.util.concurrent.ConcurrentLinkedQueue]
+ * The engine tracks logged actions in a sliding [java.util.concurrent.ConcurrentLinkedQueue]
  * window of [RATE_LIMIT_WINDOW_MS] (1h). Once the number of in-window timestamps reaches the
  * hourly ceiling, twice the profile's `intensity.actionsPerHour` (#322: the rate itself is an
  * average the pacer's budget keeps), the loop must flip to [EngineState.PAUSED_RATE_LIMIT] and stop
@@ -59,9 +59,10 @@ import org.robolectric.annotation.Config
  * delay, so virtual time advanced ~1s at a time dispatches roughly one action per iteration until
  * the ceiling is hit.
  *
- * The Dns module's onAction MUST return a success=true entry — only successful actions append
- * a timestamp to the window (PoisonEngine.runLoop), so a failing module would never trip the
- * limiter. The engine is given a fixed [Random] (nextBits()/nextFloat() = 0) so module
+ * Every logged action appends a timestamp to the window (PoisonEngine.runLoop), failed ones too
+ * (owner ruling on #322), so a failing module trips the limiter like a working one. A module that
+ * throws logs nothing and is the circuit breaker's to pace. The engine is given a fixed [Random]
+ * (nextBits()/nextFloat() = 0) so module
  * selection is deterministic (the single enabled module). Time control mirrors
  * PoisonEngineCircuitBreakerTest; extracting a shared EngineTestHarness is a follow-up.
  */
@@ -117,7 +118,6 @@ class PoisonEngineRateLimitTest {
     @Test
     fun `engine pauses with rate-limit state once the hourly ceiling is reached`() = runTest {
         engine = buildEngine(FakeClock(noonEpochMs()), baseProfile, StandardTestDispatcher(testScheduler))
-        // MANDATORY success — only successful actions append a window timestamp.
         coEvery { dnsModule.onAction(any()) } returns okEntry
 
         engine.start()
@@ -135,6 +135,22 @@ class PoisonEngineRateLimitTest {
     }
 
     @Test
+    fun `failed actions count toward the hourly ceiling too`() = runTest {
+        // #322 review: a failure used to cost nothing, so a dead network or a bot wall was retried
+        // with no limit. The unit is logged actions, failed ones included.
+        engine = buildEngine(FakeClock(noonEpochMs()), baseProfile, StandardTestDispatcher(testScheduler))
+        coEvery { dnsModule.onAction(any()) } returns okEntry.copy(success = false)
+
+        engine.start()
+        advanceVirtualTime(testScheduler, by = 30_000)
+
+        assertEquals(EngineState.PAUSED_RATE_LIMIT, engine.engineState.value)
+        coVerify(atMost = 25) { dnsModule.onAction(any()) }
+
+        engine.stop()
+    }
+
+    @Test
     fun `a restart rebuilds the hourly ceiling from the action log`() = runTest {
         // #322: the past hour's actions come from the log when a run starts, so stopping and
         // starting the engine cannot reset the ceiling.
@@ -142,7 +158,7 @@ class PoisonEngineRateLimitTest {
         engine = buildEngine(fakeClock, baseProfile, StandardTestDispatcher(testScheduler))
         coEvery { dnsModule.onAction(any()) } returns okEntry
         val pastHour = (1..24).map { fakeClock.nowMs - it * 60_000L }
-        coEvery { actionLogDao.successTimestampsSince(any()) } returns pastHour
+        coEvery { actionLogDao.loggedTimestampsSince(any()) } returns pastHour
 
         engine.start()
         advanceVirtualTime(testScheduler, by = 5_000)
@@ -187,8 +203,8 @@ class PoisonEngineRateLimitTest {
         val fakeClock = FakeClock(noonEpochMs())
         engine = buildEngine(fakeClock, baseProfile, StandardTestDispatcher(testScheduler))
         var calls = 0
-        // MANDATORY success on every call, with a counter so we can prove dispatch resumes
-        // after the window slides (recentActionTimestamps has no test accessor).
+        // A counter, so we can prove dispatch resumes after the window slides
+        // (recentActionTimestamps has no test accessor).
         coEvery { dnsModule.onAction(any()) } answers {
             calls++
             okEntry

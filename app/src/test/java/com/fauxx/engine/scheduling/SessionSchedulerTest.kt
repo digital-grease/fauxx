@@ -47,6 +47,7 @@ class SessionSchedulerTest {
         rate: Int,
         hours: Int,
         seed: Long = 20261122L,
+        success: Boolean = true,
         draw: () -> CategoryPool = { CategoryPool.COOKING },
     ): List<Event> {
         val clock = FakeClock(atHour(7))
@@ -56,7 +57,7 @@ class SessionSchedulerTest {
         pacer.startRun(clock.nowMs, rate, 0, 0, emptyList())
         val events = mutableListOf<Event>()
         while (clock.nowMs < end) {
-            val wait = pacer.msUntilAllowed(clock.nowMs, rate)
+            val wait = pacer.msUntilAllowed(clock.nowMs, rate, 0, 0)
             if (wait > 0) {
                 clock.nowMs += wait
                 continue
@@ -65,7 +66,7 @@ class SessionSchedulerTest {
             events += Event(clock.nowMs, category)
             val execMs = execRandom.nextLong(3_000L, 20_000L)
             clock.nowMs += execMs
-            clock.nowMs += pacer.afterAction(rate, category, true, execMs, 0, 0)
+            clock.nowMs += pacer.afterAction(rate, category, success, execMs, 0, 0)
         }
         return events
     }
@@ -107,6 +108,44 @@ class SessionSchedulerTest {
             val perHour = simulate(rate, hours).size.toDouble() / hours
             assertTrue("rate $rate: $perHour per hour", perHour >= rate * floor)
         }
+    }
+
+    @Test
+    fun `failed actions spend the budget like any other`() {
+        // #322 review: a failure left the balance full, so with the network down or a bot wall up
+        // no session ended and the failures repeated at think-pause speed, with no breaks.
+        for (rate in listOf(12, 60)) {
+            val hours = 24
+            val events = simulate(rate, hours, success = false)
+            assertTrue("rate $rate: ${events.size} attempts in $hours h", events.size <= rate * hours + rate + 1)
+            val breaks = gaps(events).count { it > 30 * minuteMs }
+            assertTrue("rate $rate: $breaks breaks over 30 min", breaks >= 4)
+        }
+    }
+
+    @Test
+    fun `a change of allowed hours or of tier mid-run reshapes the day at once`() {
+        // #322 review: the day's shape was the one the run started with, so widened hours idled
+        // the engine until the old window opened again, and a move to Max kept the rhythm.
+        fun drainedAt(hour: Int): Pair<FakeClock, SessionScheduler> {
+            val clock = FakeClock(atHour(12))
+            val habits = SessionHabits.derive("persona-1")
+            val pacer = SessionScheduler(clock, Random(1), RateModulator.NEUTRAL) { habits }
+            pacer.startRun(clock.nowMs, 60, 9, 17, emptyList())
+            clock.nowMs = atHour(16) + 50 * minuteMs
+            pacer.nextCategory { CategoryPool.COOKING }
+            repeat(70) { pacer.afterAction(60, CategoryPool.COOKING, true, 0L, 9, 17) }
+            clock.nowMs = atHour(hour)
+            return clock to pacer
+        }
+        val (oldClock, unchanged) = drainedAt(18)
+        assertTrue("the old window is closed until tomorrow", unchanged.msUntilAllowed(oldClock.nowMs, 60, 9, 17) > 10 * hourMs)
+        val (wideClock, widened) = drainedAt(18)
+        val wait = widened.msUntilAllowed(wideClock.nowMs, 60, 9, 23)
+        assertTrue("widened to 23:00, waited ${wait / minuteMs} min", wait < hourMs)
+        val (maxClock, max) = drainedAt(18)
+        val flat = max.msUntilAllowed(maxClock.nowMs, 400, 9, 17)
+        assertTrue("Max has no rhythm, waited ${flat / minuteMs} min", flat < 10 * minuteMs)
     }
 
     @Test
@@ -168,7 +207,7 @@ class SessionSchedulerTest {
         var searches = 0
         var noSearchAllowed = 0
         while (actions < 5_000) {
-            val wait = pacer.msUntilAllowed(clock.nowMs, 60)
+            val wait = pacer.msUntilAllowed(clock.nowMs, 60, 0, 0)
             if (wait > 0) {
                 clock.nowMs += wait
                 continue
@@ -221,7 +260,7 @@ class SessionSchedulerTest {
         pacer.startRun(clock.nowMs, 12, 7, 23, emptyList())
         assertTrue(
             "at least the five minutes one Low action takes to save",
-            pacer.msUntilAllowed(clock.nowMs, 12) >= 5 * minuteMs,
+            pacer.msUntilAllowed(clock.nowMs, 12, 7, 23) >= 5 * minuteMs,
         )
     }
 
@@ -230,7 +269,7 @@ class SessionSchedulerTest {
         val clock = FakeClock(atHour(12))
         val pacer = scheduler(clock)
         pacer.startRun(clock.nowMs, 60, 7, 23, emptyList())
-        assertEquals(0L, pacer.msUntilAllowed(clock.nowMs, 60))
+        assertEquals(0L, pacer.msUntilAllowed(clock.nowMs, 60, 7, 23))
     }
 
     @Test

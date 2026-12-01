@@ -4,16 +4,19 @@ import kotlin.math.ceil
 
 /**
  * The action budget behind sessions (#322 item 1): actions accrue at the intensity's rate and are
- * spent one per successful action, with at most [CAPACITY_HOURS] of them saved up.
+ * spent one per logged action, failed ones included (owner ruling on #322), with at most
+ * [CAPACITY_HOURS] of them saved up.
  *
  * Replaces the old rule that no sliding hour may hold more than the displayed rate. That rule made
  * every hour carry about the same volume, so the stream could not go quiet for long and then
  * browse for a while, which is how people browse. With a budget, a session spends what the break
  * before it saved, so hours can be busier or empty while the count still cannot run ahead of what
- * has accrued: every action is paid for by time that has already passed. Because at most one
- * hour's worth can be saved, no sliding hour can hold more than twice the rate
- * (owner ruling on #322, 2026-11-22). The engine also checks that ceiling directly, since the
- * rate can change between Wi-Fi and mobile data.
+ * has accrued: every action is paid for by time that has already passed. At most one hour's worth
+ * can be saved, so on a flat pace no sliding hour can hold more than twice the rate (owner ruling
+ * on #322, 2026-11-22). A daily rhythm's plateau accrues faster than the rate (up to
+ * [DailyRhythm.MAX_PLATEAU] times it), so the budget alone would allow more; the engine's own
+ * hourly ceiling holds every hour to twice the rate, whatever the pace or a change of rate between
+ * Wi-Fi and mobile data.
  *
  * The budget never carries over from one allowed-hours window to the next: [replay] rebuilds it
  * from the action log, starting empty when the window opened, so a day's total stays at or under
@@ -119,8 +122,8 @@ class ActionBudget private constructor(
         fun capacity(actionsPerHour: Int): Double = maxOf(1.0, actionsPerHour * CAPACITY_HOURS)
 
         /**
-         * Rebuild the budget at [nowMs] from the times of logged successful actions, so stopping and
-         * starting the engine cannot hand out a fresh allowance.
+         * Rebuild the budget at [nowMs] from the times of logged actions, so stopping and starting the
+         * engine cannot hand out a fresh allowance.
          *
          * Replays from [windowStartMs], when the window opened, starting empty. With no opening
          * (an all-day window) it replays the last [ALL_DAY_LOOKBACK_MS] starting full, the most that
@@ -131,13 +134,13 @@ class ActionBudget private constructor(
             nowMs: Long,
             actionsPerHour: Int,
             windowStartMs: Long?,
-            successTimestamps: List<Long>,
+            loggedTimestamps: List<Long>,
             pace: AccrualPace = AccrualPace.FLAT,
         ): ActionBudget {
             val from = windowStartMs ?: (nowMs - ALL_DAY_LOOKBACK_MS)
             val start = if (windowStartMs != null) 0.0 else capacity(actionsPerHour)
             val budget = ActionBudget(start, from).also { it.pace = pace }
-            for (at in successTimestamps.filter { it in from..nowMs }.sorted()) {
+            for (at in loggedTimestamps.filter { it in from..nowMs }.sorted()) {
                 budget.accrue(at, actionsPerHour)
                 // Logged actions can outnumber the budget when the rate was higher earlier; the
                 // debt is bounded so a long high-rate run does not silence the next hours.

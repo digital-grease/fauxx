@@ -8,6 +8,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -106,6 +107,102 @@ class PersonaRotationRestoreTest {
         val layer = layerWithHistory(listOf(garbage, entry(active)))
 
         assertEquals(active.name, layer.restoreMostRecentActivePersona()?.name)
+    }
+
+    // --- #322 review: the stagger survives a restart ---
+
+    private val dayMs = 24L * 60 * 60 * 1000
+
+    /** A layer restarted on [entries] (most recently stored first), enabled. */
+    private suspend fun restarted(entries: List<PersonaHistoryEntity>, next: SyntheticPersona? = null): PersonaRotationLayer {
+        if (next != null) coEvery { generator.generate(any()) } returns next
+        return layerWithHistory(entries).apply {
+            ensureActivePersonaInternal()
+            setEnabled(true)
+        }
+    }
+
+    @Test
+    fun `a restart keeps phasing out the persona an automatic rotation replaced`() = runTest {
+        val now = System.currentTimeMillis()
+        val old = persona("Old Olga", 0).copy(createdAt = now - 41 * dayMs, activeUntil = now - dayMs - 60_000)
+        val current = persona("New Nora", 0).copy(createdAt = now - dayMs, activeUntil = now + 59 * dayMs)
+        val layer = restarted(listOf(entry(current), entry(old)))
+        assertEquals(setOf("New Nora", "Old Olga"), layer.livePersonaIds())
+        val lagged = PersonaChannel.entries.filter { layer.adoptionLagMs(current, it) > dayMs + 60_000 }
+        val adopted = PersonaChannel.entries.filter { layer.adoptionLagMs(current, it) < dayMs - 60_000 }
+        assertTrue("some channel is still inside its lag a day after rotation", lagged.isNotEmpty())
+        for (channel in lagged) assertEquals(channel.name, "Old Olga", layer.personaForChannel(channel)?.name)
+        for (channel in adopted) assertEquals(channel.name, "New Nora", layer.personaForChannel(channel)?.name)
+    }
+
+    @Test
+    fun `a restart after Rotate Now or an adoption does not bring the replaced persona back`() = runTest {
+        // The replaced persona was still live when the current one was created, so it was adopted at once.
+        val now = System.currentTimeMillis()
+        val old = persona("Old Olga", 0).copy(createdAt = now - 20 * dayMs, activeUntil = now + 10 * dayMs)
+        val current = persona("New Nora", 0).copy(createdAt = now - dayMs, activeUntil = now + 59 * dayMs)
+        val layer = restarted(listOf(entry(current), entry(old)))
+        assertEquals(setOf("New Nora"), layer.livePersonaIds())
+        for (channel in PersonaChannel.entries) assertEquals("New Nora", layer.personaForChannel(channel)?.name)
+    }
+
+    @Test
+    fun `once every lag has passed the replaced persona is not restored`() = runTest {
+        val now = System.currentTimeMillis()
+        val old = persona("Old Olga", 0).copy(createdAt = now - 80 * dayMs, activeUntil = now - 40 * dayMs)
+        val current = persona("New Nora", 0).copy(createdAt = now - 39 * dayMs, activeUntil = now + 21 * dayMs)
+        val layer = restarted(listOf(entry(current), entry(old)))
+        assertEquals(setOf("New Nora"), layer.livePersonaIds())
+    }
+
+    @Test
+    fun `a rotation as the process starts phases out the last persona stored`() = runTest {
+        val now = System.currentTimeMillis()
+        val expired = persona("Old Olga", 0).copy(createdAt = now - 40 * dayMs, activeUntil = now - 60_000)
+        val fresh = persona("New Nora", 50 * dayMs)
+        val layer = restarted(listOf(entry(expired)), next = fresh)
+        assertEquals(setOf("New Nora", "Old Olga"), layer.livePersonaIds())
+        val lagged = PersonaChannel.entries.filter { layer.adoptionLagMs(fresh, it) > 60_000 }
+        assertTrue(lagged.isNotEmpty())
+        for (channel in lagged) assertEquals(channel.name, "Old Olga", layer.personaForChannel(channel)?.name)
+    }
+
+    @Test
+    fun `a persona adopted at once never brings back the one it replaced`() = runTest {
+        // #322 review: a paired device can push its rotation before this device's ticker has
+        // replaced the same expired persona, so the timestamps alone look like an automatic rotation.
+        val now = System.currentTimeMillis()
+        val old = persona("Old Olga", 0).copy(createdAt = now - 41 * dayMs, activeUntil = now - dayMs - 60_000)
+        val adopted = persona("New Nora", 0).copy(createdAt = now - dayMs, activeUntil = now + 59 * dayMs)
+        val marked = gson.toJsonTree(adopted).asJsonObject.apply { addProperty("adoptedAtOnce", true) }.toString()
+        val layer = restarted(listOf(PersonaHistoryEntity(id = 2, personaJson = marked, createdAt = adopted.createdAt), entry(old)))
+        assertEquals(setOf("New Nora"), layer.livePersonaIds())
+    }
+
+    @Test
+    fun `Rotate Now and an adoption are stored as adopted at once, an automatic rotation is not`() = runTest {
+        val stored = mutableListOf<PersonaHistoryEntity>()
+        val dao: PersonaHistoryDao = mockk(relaxed = true) {
+            coEvery { insert(capture(stored)) } returns Unit
+        }
+        coEvery { generator.generate(any()) } returns persona("Fresh Finn", 50 * dayMs)
+        val layer = PersonaRotationLayer(generator, dao)
+        layer.rotatePersonaInternal(immediateAdoption = true)
+        layer.rotatePersonaInternal()
+        layer.adoptSyncedPersonaInternal(persona("Synced Sam", 50 * dayMs))
+        val marks = stored.map { com.google.gson.JsonParser.parseString(it.personaJson).asJsonObject.has("adoptedAtOnce") }
+        assertEquals(listOf(true, false, true), marks)
+        // Every other reader still reads the entry as a plain persona.
+        assertEquals("Synced Sam", gson.fromJson(stored.last().personaJson, SyntheticPersona::class.java).name)
+    }
+
+    @Test
+    fun `a rotation long after the last persona expired starts clean`() = runTest {
+        val now = System.currentTimeMillis()
+        val longGone = persona("Old Olga", 0).copy(createdAt = now - 100 * dayMs, activeUntil = now - 60 * dayMs)
+        val layer = restarted(listOf(entry(longGone)), next = persona("New Nora", 50 * dayMs))
+        assertEquals(setOf("New Nora"), layer.livePersonaIds())
     }
 
     @Test

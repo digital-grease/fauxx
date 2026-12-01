@@ -20,10 +20,10 @@ class FixedPacer(
         actionsPerHour: Int,
         allowedStart: Int,
         allowedEnd: Int,
-        successTimestamps: List<Long>,
+        loggedTimestamps: List<Long>,
     ) = Unit
 
-    override fun msUntilAllowed(nowMs: Long, actionsPerHour: Int): Long = 0L
+    override fun msUntilAllowed(nowMs: Long, actionsPerHour: Int, allowedStart: Int, allowedEnd: Int): Long = 0L
 
     override fun nextCategory(draw: () -> CategoryPool): CategoryPool = draw()
 

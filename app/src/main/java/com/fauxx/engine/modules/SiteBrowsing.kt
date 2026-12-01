@@ -61,7 +61,8 @@ interface SiteBrowsing {
  * Each step collects the page's links, picks one with [SameSiteLinks], and clicks the page's own
  * anchor, so the navigation, its referrer and the site's click instrumentation are genuine; the
  * WebView client still re-checks every navigation against the blocklist. On a shop's site it never
- * follows a link to a sensitive purchase ([CrawlListManager.isSensitiveShopPage], #322 item 7). Steps on one site are
+ * follows a link to a sensitive purchase, by its address or its text
+ * ([CrawlListManager.isSensitiveShopPage], #322 item 7). Steps on one site are
  * more than [MIN_SAME_SITE_GAP_MS] apart, the crawl list's per-domain minimum, and browsing stops
  * at a page that failed to load (an error page or a bot check), or when no link qualifies.
  */
@@ -96,11 +97,18 @@ class SiteBrowser @Inject constructor(
         while (followed < pages) {
             val pageUrl = withContext(Dispatchers.Main) { webView.url } ?: break
             visited += SameSiteLinks.normalize(pageUrl)
+            val links = collectLinks(webView)
+            // A link's text, by address without the fragment, as the candidates are compared.
+            val textOf = links.groupBy({ it.href.substringBefore('#') }, { it.text })
+                .mapValues { (_, texts) -> texts.joinToString(" ") }
             val link = SameSiteLinks.pick(
                 SameSiteLinks.candidates(
-                    collectLinks(webView), pageUrl, visited,
-                    // On a shop's site, never into a section whose purchase intent is sensitive (#322 item 7).
-                    isBlocked = { blocklist.isUrlBlocked(it) || crawlListManager.isSensitiveShopPage(it) },
+                    links.map { it.href }, pageUrl, visited,
+                    // On a shop's site, never into a section whose purchase intent is sensitive, by
+                    // its address or by the link's text (#322 item 7).
+                    isBlocked = {
+                        blocklist.isUrlBlocked(it) || crawlListManager.isSensitiveShopPage(it, textOf[it].orEmpty())
+                    },
                     isSensitive = { queryBlocklist.isBlockedInAnyLocale(it) },
                 ),
                 random,
@@ -141,12 +149,12 @@ class SiteBrowser @Inject constructor(
         return n
     }
 
-    private suspend fun collectLinks(webView: WebView): List<String> =
+    private suspend fun collectLinks(webView: WebView): List<SerpLinkSelector.PageLink> =
         withTimeoutOrNull(EVAL_TIMEOUT_MS) {
             withContext(Dispatchers.Main) {
                 suspendCancellableCoroutine { cont ->
-                    webView.evaluateJavascript(SerpLinkSelector.COLLECT_LINKS_JS) { result ->
-                        if (cont.isActive) cont.resume(SerpLinkSelector.parseHrefs(result))
+                    webView.evaluateJavascript(SerpLinkSelector.COLLECT_LINKS_WITH_TEXT_JS) { result ->
+                        if (cont.isActive) cont.resume(SerpLinkSelector.parseLinks(result))
                     }
                 }
             }
@@ -195,7 +203,7 @@ class SiteBrowser @Inject constructor(
  * Which link on a page to follow next (#322 item 2). Pure, so the gating is unit-testable.
  *
  * A candidate is an http(s) link on the page's own host (with or without `www.`), not a page
- * already seen in this visit, and not one of: account, login, cart, wishlist, order, checkout, subscription,
+ * already seen in this visit, and not one of: account, login, cart, add-to-cart, wishlist, order, checkout, subscription,
  * sharing, printing, admin or feed pages, files such as PDFs, images and archives, a URL the
  * domain blocklist blocks, or one whose words match the harmful-query blocklist (a path is often
  * a slug of the page's title). Deeper paths are likelier, since articles sit below the sections
@@ -214,6 +222,10 @@ object SameSiteLinks {
         "panier", "compte", "mon-compte", "connexion", "commande", "commandes", "liste-de-souhaits",
         "carrito", "cesta", "cuenta", "mi-cuenta", "pedido", "pedidos", "iniciar-sesion", "favoritos",
         "korzina", "lk", "zakaz", "zakazy", "izbrannoe", "vhod",
+        // Links that put something in the cart, as shop platforms name them (`addToCart.php`,
+        // WooCommerce's `?add-to-cart=12`).
+        "addtocart", "add-to-cart", "add_to_cart", "addtobasket", "add-to-basket", "addtobag", "add-to-bag",
+        "addtowishlist", "add-to-wishlist", "buy-now", "buynow",
     )
 
     private val SKIPPED_EXTENSIONS = setOf(
@@ -264,13 +276,23 @@ object SameSiteLinks {
     private fun depthOf(url: String): Int =
         runCatching { URI(url).path }.getOrNull().orEmpty().split('/').count { it.isNotBlank() }
 
+    /**
+     * Whether [url] is a page browsing on never follows. A path segment counts with or without its
+     * extension (`cart.php` is `cart`), and a query parameter by its name or value, so a
+     * BigCommerce `cart.php?action=add&product_id=12` is skipped like a plain `/cart`.
+     */
     private fun isSkipped(url: String): Boolean {
         val uri = runCatching { URI(url) }.getOrNull() ?: return true
         val segments = uri.path.orEmpty().lowercase().split('/').filter { it.isNotBlank() }
-        if (segments.any { it in SKIPPED_WORDS }) return true
+        if (segments.any { it in SKIPPED_WORDS || it.substringBeforeLast('.') in SKIPPED_WORDS }) return true
         if (segments.lastOrNull()?.substringAfterLast('.', "") in SKIPPED_EXTENSIONS) return true
         val query = uri.rawQuery.orEmpty().lowercase()
-        return SKIPPED_WORDS.any { word -> query.contains("$word=") || query.contains("=$word") }
+        if (SKIPPED_WORDS.any { word -> query.contains("$word=") || query.contains("=$word") }) return true
+        return query.split('&').any { param ->
+            val name = param.substringBefore('=')
+            val value = param.substringAfter('=', "")
+            name in SKIPPED_WORDS || value in SKIPPED_WORDS || (name == "action" && value.startsWith("add"))
+        }
     }
 
     /** The words of [url]'s path and query, as a slug would read, for the harmful-phrase check. */

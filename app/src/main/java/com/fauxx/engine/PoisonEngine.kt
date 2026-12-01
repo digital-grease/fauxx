@@ -446,9 +446,9 @@ class PoisonEngine @Inject constructor(
     private var actionCountDayStart = localDayStartMs(clock.currentTimeMillis())
 
     /**
-     * Sliding window of successful action timestamps (epoch ms) for the hourly ceiling
-     * ([HOURLY_CEILING_FACTOR] times the rate). Rebuilt from the action log when a run starts, and
-     * pruned of entries older than [RATE_LIMIT_WINDOW_MS] on each check.
+     * Sliding window of logged action timestamps (epoch ms), failed ones included, for the hourly
+     * ceiling ([HOURLY_CEILING_FACTOR] times the rate). Rebuilt from the action log when a run
+     * starts, and pruned of entries older than [RATE_LIMIT_WINDOW_MS] on each check.
      */
     private val recentActionTimestamps = java.util.concurrent.ConcurrentLinkedQueue<Long>()
 
@@ -703,14 +703,14 @@ class PoisonEngine @Inject constructor(
 
     /**
      * Rebuild the pacing from the action log as a run starts (#322): the hourly ceiling's window gets
-     * the past hour's successful actions and the pacer replays the day's into its budget, so stopping
-     * and starting the engine cannot hand out a fresh allowance. If the log cannot be read, both
-     * start empty.
+     * the past hour's logged actions and the pacer replays the day's into its budget, so stopping
+     * and starting the engine cannot hand out a fresh allowance. A failed action counts like any
+     * other. If the log cannot be read, both start empty.
      */
     private suspend fun startPacing(savedProfile: PoisonProfile) {
         val now = clock.currentTimeMillis()
         val logged = try {
-            actionLogDao.successTimestampsSince(now - BUDGET_REPLAY_MS)
+            actionLogDao.loggedTimestampsSince(now - BUDGET_REPLAY_MS)
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
@@ -1041,16 +1041,20 @@ class PoisonEngine @Inject constructor(
             }
 
             // The session budget (#322): between sessions, or when a run starts with nothing saved,
-            // wait until an action is paid for. A change of rate ends the wait early so it is
-            // measured again at the new rate.
-            val untilAllowed = pacer.msUntilAllowed(rateLimitNow, activeIntensity.actionsPerHour)
+            // wait until an action is paid for. A change of rate or of the allowed hours ends the
+            // wait early so it is measured again with them: the day's shape follows the hours.
+            val startHour = currentProfile.allowedHoursStart
+            val endHour = currentProfile.allowedHoursEnd
+            val untilAllowed = pacer.msUntilAllowed(rateLimitNow, activeIntensity.actionsPerHour, startHour, endHour)
             if (untilAllowed > 0) {
                 _engineState.value = EngineState.ACTIVE
                 val rate = activeIntensity.actionsPerHour
                 sleepRespectingConstraints(
                     untilAllowed, s, endOnNetworkChangeFrom = networkSeen, watchCharging = true,
                 ) {
-                    effectiveIntensity(profile.getProfile())?.actionsPerHour != rate
+                    val latest = profile.getProfile()
+                    effectiveIntensity(latest)?.actionsPerHour != rate ||
+                        latest.allowedHoursStart != startHour || latest.allowedHoursEnd != endHour
                 }
                 continue
             }
@@ -1148,10 +1152,11 @@ class PoisonEngine @Inject constructor(
             } catch (e: Exception) {
                 Timber.e(e, "Failed to insert action log entry")
             }
-            if (logEntry.success) {
-                recordTodayAction(clock.currentTimeMillis())
-                recentActionTimestamps.add(clock.currentTimeMillis())
-            }
+            if (logEntry.success) recordTodayAction(clock.currentTimeMillis())
+            // Every logged action counts toward the rate, failed ones too (owner ruling on #322): a
+            // failure costs an action, so a dead network or a bot wall is paced like browsing and
+            // not retried at think-pause speed.
+            recentActionTimestamps.add(clock.currentTimeMillis())
 
             // The wait before the next action (#322): a think pause inside a burst, a reading pause
             // between bursts, or a break after the session. It runs from the end of this action,
@@ -1171,10 +1176,20 @@ class PoisonEngine @Inject constructor(
             )
             Timber.d("Action: $moduleName/$category exec=${execElapsed}ms next in ${delayMs}ms")
             // Plugging in mid-wait with a charging boost set redraws the rest of the wait at the
-            // boosted rate (#316), so a LOW wait of many minutes does not hold the boost back.
-            sleepRespectingConstraints(delayMs, s, redrawOnBoostFrom = activeIntensity.actionsPerHour)
+            // boosted rate (#316), so a LOW wait of many minutes does not hold the boost back. A
+            // change of the allowed hours or of an intensity setting ends the wait, so the pacer
+            // measures it again with them: a break that ran to the old window's next opening
+            // would otherwise outlast widened hours (#322).
+            val drawnWith = pacingSettings(currentProfile)
+            sleepRespectingConstraints(delayMs, s, redrawOnBoostFrom = activeIntensity.actionsPerHour) {
+                pacingSettings(profile.getProfile()) != drawnWith
+            }
         }
     }
+
+    /** The user's settings a wait is drawn from: the allowed hours and the intensity tiers. */
+    private fun pacingSettings(p: PoisonProfile): List<Any?> =
+        listOf(p.allowedHoursStart, p.allowedHoursEnd, p.intensity, p.mobileIntensity, p.chargingIntensity)
 
     /**
      * The module for the next action. Evenly among [available], except that the pacer decides how

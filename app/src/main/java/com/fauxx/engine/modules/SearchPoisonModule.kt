@@ -18,6 +18,7 @@ import com.fauxx.targeting.layer1.CustomInterestMapper
 import com.fauxx.targeting.layer1.DemographicProfileDao
 import com.fauxx.data.crawllist.DomainBlocklist
 import com.fauxx.data.crawllist.SearchEngineHealth
+import com.fauxx.data.crawllist.SensitivePurchases
 import com.fauxx.engine.webview.LoadFailureKind
 import com.fauxx.engine.webview.PageLoadFailure
 import com.fauxx.engine.webview.PhantomWebViewPool
@@ -459,12 +460,20 @@ class SearchPoisonModule @Inject constructor(
                     // resulting navigation.
                     if (!botChecked && maxLinks > 0 && clock.currentTimeMillis() < deadline && clicks) {
                         val hrefs = collectSerpLinks(webView)
+                        // #322 item 7: a search with no purchase to make never clicks a shop's
+                        // result, since a product page's address seldom names its department.
+                        val noShops = category in SensitivePurchases.NO_SHOP_CLICK_CATEGORIES ||
+                            SensitivePurchases.mentionsText(goal) || refinements.any(SensitivePurchases::mentionsText)
                         val links = SerpLinkSelector.select(
                             hrefs, random,
                             max = random.nextInt(1, maxLinks + 1),
                             isAllowed = crawlListManager::isCuratedHost,
                             // #322 item 7: a result on a shop's site, never in a sensitive section.
-                            isBlocked = { blocklist.isUrlBlocked(it) || crawlListManager.isSensitiveShopPage(it) },
+                            isBlocked = { url ->
+                                blocklist.isUrlBlocked(url) || crawlListManager.isSensitiveShopPage(url) ||
+                                    (noShops && runCatching { java.net.URI(url).host }.getOrNull()
+                                        ?.let(crawlListManager::isShopHost) != false)
+                            },
                         )
                         for (link in links) {
                             if (clock.currentTimeMillis() > deadline) break

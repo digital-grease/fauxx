@@ -113,9 +113,9 @@ class CrawlListManager @Inject constructor(
 
     /**
      * One of [entries]: a favourite site's page [HabitualSites.share] of the time when a favourite
-     * is among them, otherwise a site drawn by popularity; then one of that site's pages evenly.
-     * Weighing sites rather than pages keeps a site with many pages in the list from being drawn
-     * more for it.
+     * is among them, otherwise a site drawn by popularity, no site more than
+     * [SitePopularity.MAX_SITE_SHARE] of the draw; then one of that site's pages evenly. Weighing
+     * sites rather than pages keeps a site with many pages in the list from being drawn more for it.
      */
     private fun pick(entries: List<CrawlEntry>): CrawlEntry? {
         if (entries.isEmpty()) return null
@@ -127,7 +127,9 @@ class CrawlListManager @Inject constructor(
                 return bySite.getValue(favourite).random(random)
             }
         }
-        val site = weightedPick(bySite.keys.toList()) { popularity.weightOf(it) }
+        val sites = bySite.keys.toList()
+        val weights = popularity.drawWeights(sites)
+        val site = sites[weightedPick(sites.indices.toList()) { weights[it] }]
         return bySite.getValue(site).random(random)
     }
 
@@ -307,22 +309,25 @@ class CrawlListManager @Inject constructor(
     }
 
     /**
-     * True if [host] is an advertiser's site with landing pages in the active locale's corpus
-     * (#322 item 7), matched like [isCuratedHost].
+     * True if [host] is a shop's site (#322 item 7): an advertiser's site with landing pages in the
+     * active locale's corpus, matched like [isCuratedHost], or one of the retailers in the
+     * editorial lists ([SensitivePurchases.SHOPS]).
      */
     fun isShopHost(host: String): Boolean {
         val normalized = host.lowercase().removePrefix("www.")
-        return shopHosts().any { normalized == it || normalized.endsWith(".$it") }
+        return SensitivePurchases.isShop(normalized) ||
+            shopHosts().any { normalized == it || normalized.endsWith(".$it") }
     }
 
     /**
-     * True if [url] is on a shop's site ([isShopHost]) and its address names a sensitive purchase
-     * ([SensitivePurchases]). Browsing on and search clicks skip such pages, so a shop's menus
-     * cannot lead a visit to a purchase intent the curation keeps out.
+     * True if [url] is on a shop's site ([isShopHost]) and its address, or the [linkText] of the
+     * link to it, names a sensitive purchase ([SensitivePurchases]). Browsing on and search clicks
+     * skip such pages, so a shop's menus cannot lead a visit to a purchase intent the curation
+     * keeps out.
      */
-    fun isSensitiveShopPage(url: String): Boolean {
+    fun isSensitiveShopPage(url: String, linkText: String = ""): Boolean {
         val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return false
-        return isShopHost(host) && SensitivePurchases.mentions(url)
+        return isShopHost(host) && (SensitivePurchases.mentions(url) || SensitivePurchases.mentionsText(linkText))
     }
 
     /** The purchase-intent node [entry] signals, named, or null for an editorial page. */

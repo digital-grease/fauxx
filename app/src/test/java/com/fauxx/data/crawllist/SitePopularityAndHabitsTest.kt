@@ -115,16 +115,31 @@ class SitePopularityAndHabitsTest {
         }
 
     @Test
-    fun `sites are drawn by popularity, and a site's pages share its weight`() {
+    fun `sites are drawn by popularity, none above the cap, and a site's pages share its weight`() {
+        val sites = listOf("big.example", "mid.example", "small.example", "other.example", "more.example")
         val ranked = listOf(
-            entry("big.example", CategoryPool.COOKING), entry("big.example", CategoryPool.COOKING, "/a"),
-            entry("big.example", CategoryPool.COOKING, "/b"), entry("small.example", CategoryPool.COOKING),
-        )
+            entry("big.example", CategoryPool.COOKING, "/a"), entry("big.example", CategoryPool.COOKING, "/b"),
+        ) + sites.map { entry(it, CategoryPool.COOKING) }
         val drawn = picks(manager(SiteHabitsSource.NONE, ranked), CategoryPool.COOKING)
-        val bigShare = drawn.count { it.domain == "big.example" }.toDouble() / drawn.size
-        val expected = popularity.weightOf("big.example") /
-            (popularity.weightOf("big.example") + popularity.weightOf("small.example"))
-        assertEquals("site-level share, not page-level", expected, bigShare, 0.03)
+        fun share(domain: String) = drawn.count { it.domain == domain }.toDouble() / drawn.size
+        val expected = SitePopularity.capShares(sites.map(popularity::weightOf), SitePopularity.MAX_SITE_SHARE)
+        // big.example alone would take over 90% of the draw.
+        assertEquals("capped", SitePopularity.MAX_SITE_SHARE, expected[0], 1e-9)
+        assertEquals("site-level share, not page-level", expected[0], share("big.example"), 0.03)
+        for ((i, site) in sites.withIndex()) assertEquals(site, expected[i], share(site), 0.03)
+        assertTrue("below the cap, popularity still orders the sites", share("small.example") > share("other.example"))
+    }
+
+    @Test
+    fun `capped shares sum to one, keep their order, and are even when there are too few sites`() {
+        val shares = SitePopularity.capShares(listOf(100.0, 10.0, 5.0, 1.0, 1.0, 1.0), 0.3)
+        assertEquals(1.0, shares.sum(), 1e-9)
+        assertTrue("none above the cap: $shares", shares.all { it <= 0.3 + 1e-9 })
+        assertEquals("ordered by weight: $shares", shares.sortedDescending(), shares)
+        // What the capped sites give up goes to the rest by weight: 5 is still five times 1.
+        assertEquals(5.0, shares[2] / shares[3], 1e-9)
+        assertEquals(listOf(0.5, 0.5), SitePopularity.capShares(listOf(100.0, 1.0), 0.3))
+        assertEquals(listOf(0.2, 0.3, 0.5), SitePopularity.capShares(listOf(2.0, 3.0, 5.0), 0.6).map { Math.round(it * 10) / 10.0 })
     }
 
     @Test

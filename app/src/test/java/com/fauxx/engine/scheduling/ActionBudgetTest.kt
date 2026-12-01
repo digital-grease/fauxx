@@ -58,14 +58,14 @@ class ActionBudgetTest {
         val now = 2 * hour
         // 90 actions in the first 90 minutes at 60/h: the budget ran dry and only refills from then.
         val logged = (1..90).map { it * minute }
-        val budget = ActionBudget.replay(now, actionsPerHour = 60, windowStartMs = opened, successTimestamps = logged)
+        val budget = ActionBudget.replay(now, actionsPerHour = 60, windowStartMs = opened, loggedTimestamps = logged)
         // 120 accrued, 90 spent, never above 60 at any point: 30 left.
         assertEquals(30.0, budget.available, 1e-6)
     }
 
     @Test
     fun `replay of a fresh window with nothing logged waits for the first action`() {
-        val budget = ActionBudget.replay(nowMs = 0L, actionsPerHour = 12, windowStartMs = 0L, successTimestamps = emptyList())
+        val budget = ActionBudget.replay(nowMs = 0L, actionsPerHour = 12, windowStartMs = 0L, loggedTimestamps = emptyList())
         assertFalse(budget.canSpend())
         assertEquals(5 * minute, budget.msUntil(1.0, actionsPerHour = 12))
     }
@@ -73,10 +73,10 @@ class ActionBudgetTest {
     @Test
     fun `replay with no window opening starts full three hours back`() {
         val now = 10 * hour
-        val budget = ActionBudget.replay(now, actionsPerHour = 60, windowStartMs = null, successTimestamps = emptyList())
+        val budget = ActionBudget.replay(now, actionsPerHour = 60, windowStartMs = null, loggedTimestamps = emptyList())
         assertEquals(60.0, budget.available, 1e-9)
         val busy = (1..60).map { now - it * 1_000L }
-        val spent = ActionBudget.replay(now, actionsPerHour = 60, windowStartMs = null, successTimestamps = busy)
+        val spent = ActionBudget.replay(now, actionsPerHour = 60, windowStartMs = null, loggedTimestamps = busy)
         assertTrue("60 actions in the last minute leave about one accrued, got ${spent.available}", spent.available < 2.0)
     }
 
@@ -85,7 +85,7 @@ class ActionBudgetTest {
         val opened = 5 * hour
         val now = opened + 10 * minute
         val yesterday = (1..500).map { opened - it * minute }
-        val budget = ActionBudget.replay(now, actionsPerHour = 60, windowStartMs = opened, successTimestamps = yesterday)
+        val budget = ActionBudget.replay(now, actionsPerHour = 60, windowStartMs = opened, loggedTimestamps = yesterday)
         assertEquals(10.0, budget.available, 1e-6)
     }
 
@@ -95,7 +95,7 @@ class ActionBudgetTest {
         val now = hour
         // 400 actions logged at a high rate, replayed at Low: the debt stops at one hour's worth.
         val logged = (1..400).map { it * 1_000L }
-        val budget = ActionBudget.replay(now, actionsPerHour = 12, windowStartMs = opened, successTimestamps = logged)
+        val budget = ActionBudget.replay(now, actionsPerHour = 12, windowStartMs = opened, loggedTimestamps = logged)
         assertTrue("debt is bounded, got ${budget.available}", budget.available >= -12.0)
     }
 }

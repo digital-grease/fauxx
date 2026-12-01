@@ -375,6 +375,30 @@ class SearchPoisonModuleTest {
         assertTrue(clicks.any { it.contains("fine.example.org") })
     }
 
+    // (h2b) #322 item 7: a search with no purchase to make never clicks a shop's result, since a
+    // product page's address seldom names its department.
+    @Test
+    fun `a search with no purchase to make never clicks a result on a shop's site`() = runTest(testDispatcher) {
+        val cases = listOf(
+            Triple("best blood pressure monitor for home use", CategoryPool.MEDICAL, false),
+            Triple("best baby stroller for travel", CategoryPool.PARENTING, false),
+            Triple("best cast iron skillet", CategoryPool.COOKING, true),
+        )
+        for ((query, category, shopAllowed) in cases) {
+            safeSession(query)
+            every { crawlListManager.isCuratedHost(any()) } returns true
+            every { crawlListManager.isShopHost(any()) } answers { firstArg<String>().endsWith("shop.example") }
+            val scripts = stubSerp(listOf("https://www.shop.example/ip/Product/123", "https://info.example.org/guide"))
+            captureLoads()
+
+            newModule().onAction(category)
+
+            val clicks = scripts.filter { it.contains(".click()") }
+            assertTrue("$query: something is clicked", clicks.isNotEmpty())
+            if (!shopAllowed) assertTrue("$query clicked a shop: $clicks", clicks.none { it.contains("shop.example") })
+        }
+    }
+
     // (h3) Multi-step session: max draws exercise 3 refinements on the last engine.
     @Test
     fun `full session shape - three gated refinements then a click`() = runTest(testDispatcher) {

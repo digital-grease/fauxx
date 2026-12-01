@@ -13,19 +13,23 @@ import com.fauxx.data.querybank.CategoryPool
 interface ActionPacer {
 
     /**
-     * A new engine run begins at [nowMs]: rebuild the budget from the times of successful actions
-     * logged in the last day, [successTimestamps], and start with a fresh session.
+     * A new engine run begins at [nowMs]: rebuild the budget from the times of the actions logged in
+     * the last day, [loggedTimestamps], failed ones included, and start with a fresh session.
      */
     fun startRun(
         nowMs: Long,
         actionsPerHour: Int,
         allowedStart: Int,
         allowedEnd: Int,
-        successTimestamps: List<Long>,
+        loggedTimestamps: List<Long>,
     )
 
-    /** Milliseconds to wait before the next action may start at [actionsPerHour]; 0 when it may now. */
-    fun msUntilAllowed(nowMs: Long, actionsPerHour: Int): Long
+    /**
+     * Milliseconds to wait before the next action may start at [actionsPerHour] in the allowed
+     * hours [allowedStart]..[allowedEnd]; 0 when it may now. The rate and hours are the current
+     * settings, which can have changed since [startRun].
+     */
+    fun msUntilAllowed(nowMs: Long, actionsPerHour: Int, allowedStart: Int, allowedEnd: Int): Long
 
     /**
      * The topic for the next action: the current burst's, or a new one from [draw], which samples
@@ -42,8 +46,9 @@ interface ActionPacer {
     fun searchChance(moduleCount: Int): Double
 
     /**
-     * An action ran for [execMs] and was logged in [executed] ([success] when it counts toward the
-     * rate). Returns the wait before the next action.
+     * An action ran for [execMs] and was logged in [executed]; [success] when it did what it set
+     * out to. Every logged action counts toward the rate, failed or not. Returns the wait before
+     * the next action.
      */
     fun afterAction(
         actionsPerHour: Int,
