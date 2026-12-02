@@ -562,7 +562,12 @@ class CustomDnsRouterTest {
         assertNotNull(router.browsingBlockedReason())
 
         profile.value = doh().copy(dnsStrict = false)
-        withTimeout(5_000) { while (router.browsingBlockedReason() != null) delay(20) }
+        // Strict mode clears a moment before the router publishes the health; wait for both, or
+        // the test can read the health in between and see it still degraded.
+        withTimeout(5_000) {
+            while (router.browsingBlockedReason() != null || router.health.value != DnsHealth.Off) delay(20)
+        }
+        assertNull(router.browsingBlockedReason())
         assertEquals(DnsHealth.Off, router.health.value)
     }
 

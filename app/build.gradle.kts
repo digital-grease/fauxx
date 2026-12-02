@@ -24,7 +24,9 @@ android {
     // compileSdk 37 is required by androidx.core 1.19.0's AAR metadata gate (#188). targetSdk
     // stays 36 deliberately: only compileSdk needs to rise to satisfy the gate, and bumping
     // targetSdk carries separate runtime-behavior changes that are validated on their own.
+    // The minor level 37.1 is required by Compose foundation 1.13 (compose-bom 2026.11.01).
     compileSdk = 37
+    compileSdkMinor = 1
 
     sourceSets {
         // Shared test support (FakeClock, MainDispatcherRule, seeded Random) lives in
