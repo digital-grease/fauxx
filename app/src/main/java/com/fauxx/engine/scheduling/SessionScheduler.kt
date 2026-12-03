@@ -47,11 +47,16 @@ import kotlin.random.Random
  * stay close to continuous, the trade-off their detectability warning describes.
  *
  * The budget accrues along the persona's day ([DailyRhythm], #322 item 5): nothing before its wake
- * time, a ramp up, a plateau and a wind-down, at a volume that varies from day to day and between
- * weekdays and weekends, holding the displayed rate as a weekly average. Max stays flat.
+ * time, a ramp up, a plateau and a wind-down to its bedtime, at a volume that varies from day to
+ * day and between weekdays and weekends, holding the displayed rate as a weekly average. After the
+ * bedtime no session starts, and a session still running ends with its current burst. What is
+ * still saved then goes unspent: each allowed-hours window starts with an empty budget, so the
+ * evening's savings never pay for a burst the next morning, even when the engine runs through the
+ * night instead of resigning. Max stays flat and has no bedtime.
  *
- * Outside the allowed hours ([AllowedHours]) the wait runs to the window's start, and the engine
- * resigns rather than waiting.
+ * After the bedtime, and outside the allowed hours ([AllowedHours]), the wait runs to the window's
+ * next start. Any wait can run past the close; the engine cuts every wait at the close and
+ * resigns there rather than waiting.
  */
 @Singleton
 class SessionScheduler @Inject constructor(
@@ -86,6 +91,10 @@ class SessionScheduler @Inject constructor(
     private var allowedEnd = DEFAULT_QUIET_START
     private var runRate = 0
 
+    /** What the bedtime in [bedtimeAt] was looked up for: the habits, window start and close. */
+    private var bedtimeFor: List<Any?>? = null
+    private var bedtimeAt: Long? = null
+
     override fun startRun(
         nowMs: Long,
         actionsPerHour: Int,
@@ -96,8 +105,8 @@ class SessionScheduler @Inject constructor(
         this.allowedStart = allowedStart
         this.allowedEnd = allowedEnd
         habits = currentHabits()
-        // #322 item 5: the budget accrues along the persona's day (wake, ramp, wind-down) and day
-        // volume, so the day's actions follow them.
+        // #322 item 5: the budget accrues along the persona's day (wake, ramp, wind-down, bedtime)
+        // and day volume, so the day's actions follow them.
         runRate = actionsPerHour
         budget = ActionBudget.replay(
             nowMs, actionsPerHour, AllowedHours.windowStartMs(nowMs, allowedStart, allowedEnd), loggedTimestamps,
@@ -113,8 +122,10 @@ class SessionScheduler @Inject constructor(
     }
 
     override fun msUntilAllowed(nowMs: Long, actionsPerHour: Int, allowedStart: Int, allowedEnd: Int): Long {
-        budget.accrue(nowMs, actionsPerHour)
+        accrue(nowMs, actionsPerHour)
         follow(actionsPerHour, allowedStart, allowedEnd)
+        // The persona's day is over: no session starts until the window opens again.
+        if (!inSession && isPastBedtime(nowMs)) return untilNextWindow(nowMs)
         val untilBudget = budget.msUntil(1.0, actionsPerHour)
         return maxOf(untilBudget, startBreakUntilMs - nowMs, 0L)
     }
@@ -149,7 +160,7 @@ class SessionScheduler @Inject constructor(
         allowedEnd: Int,
     ): Long {
         val nowMs = clock.currentTimeMillis()
-        budget.accrue(nowMs, actionsPerHour)
+        accrue(nowMs, actionsPerHour)
         // Every logged action spends one, failed ones too (owner ruling on #322: the unit is logged
         // actions). Otherwise a dead network or a bot wall left the balance full, so no session
         // ever ended and the failures repeated at think-pause speed with no breaks.
@@ -180,6 +191,8 @@ class SessionScheduler @Inject constructor(
                 lastWait = Wait.THINK
                 thinkMs(actionsPerHour)
             }
+            // Bedtime: the session ends with the burst, whatever is still saved.
+            isPastBedtime(nowMs) -> endSessionWithBreak(actionsPerHour, nowMs)
             budget.available < stopBelow -> endSessionWithBreak(actionsPerHour, nowMs)
             else -> {
                 startBurst()
@@ -230,6 +243,39 @@ class SessionScheduler @Inject constructor(
      */
     private fun rhythmPace(): AccrualPace =
         if (runRate > MAX_RHYTHM_RATE) AccrualPace.FLAT else DailyRhythm.pace(habits, allowedStart, allowedEnd)
+
+    /**
+     * Accrue the budget to [nowMs]. A budget last updated before the current window opened starts
+     * the window empty ([ActionBudget.startWindow]), as a restart's replay would, so what was saved
+     * by the last bedtime does not pay for a burst the next morning when the engine runs through
+     * the night instead of resigning at the close.
+     */
+    private fun accrue(nowMs: Long, actionsPerHour: Int) {
+        AllowedHours.windowStartMs(nowMs, allowedStart, allowedEnd)?.let { budget.startWindow(it) }
+        budget.accrue(nowMs, actionsPerHour)
+    }
+
+    /**
+     * When the persona's day ends in the window containing [nowMs] ([DailyRhythm.bedtimeMs]), or
+     * null when it has no bedtime: outside the window, in an all-day window, with flat habits, and
+     * at Max, which has no daily rhythm ([rhythmPace]).
+     */
+    private fun bedtime(nowMs: Long): Long? {
+        if (runRate > MAX_RHYTHM_RATE) return null
+        val windowStart = AllowedHours.windowStartMs(nowMs, allowedStart, allowedEnd) ?: return null
+        val lookup = listOf(habits, windowStart, allowedEnd)
+        if (lookup != bedtimeFor) {
+            bedtimeFor = lookup
+            bedtimeAt = DailyRhythm.bedtimeMs(habits, nowMs, allowedStart, allowedEnd)
+        }
+        return bedtimeAt
+    }
+
+    private fun isPastBedtime(nowMs: Long): Boolean = bedtime(nowMs)?.let { nowMs >= it } ?: false
+
+    /** Until the allowed hours next open: the wait once the persona's day is over. */
+    private fun untilNextWindow(nowMs: Long): Long =
+        msUntilHour(Calendar.getInstance().apply { timeInMillis = nowMs }, allowedStart)
 
     private fun currentHabits(): SessionHabits =
         runCatching { habitsSource.habits() }.getOrDefault(SessionHabits.DEFAULT)
@@ -286,7 +332,9 @@ class SessionScheduler @Inject constructor(
     /**
      * A break between sessions: lognormal around the persona's median, longer in quiet hours.
      * Once the budget would be full, saving stops, so the break ends an exponential overrun after
-     * that instead of running on; and it always lasts until at least one action is saved.
+     * that instead of running on; and it always lasts until at least one action is saved. A break
+     * that would end at or after the persona's bedtime ends the day: it lasts until the window
+     * opens again.
      */
     private fun breakMs(actionsPerHour: Int, nowMs: Long): Long {
         val hour = Calendar.getInstance().apply { timeInMillis = nowMs }.get(Calendar.HOUR_OF_DAY)
@@ -295,7 +343,9 @@ class SessionScheduler @Inject constructor(
         val drawn = lognormal(habits.breakMedianMs / modulation, BREAK_SIGMA)
         val untilFull = budget.msUntilFull(actionsPerHour) + exponential(BREAK_OVERRUN_MEAN_MS)
         val untilOne = budget.msUntil(1.0, actionsPerHour)
-        return maxOf(minOf(drawn, untilFull.toDouble()).toLong(), untilOne)
+        val wait = maxOf(minOf(drawn, untilFull.toDouble()).toLong(), untilOne)
+        val bed = bedtime(nowMs)
+        return if (bed != null && nowMs + wait >= bed) untilNextWindow(nowMs) else wait
     }
 
     /**

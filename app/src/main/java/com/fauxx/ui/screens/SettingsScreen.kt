@@ -130,8 +130,8 @@ fun SettingsScreen(
                 }
             }
             Text(
-                // The top tier is framed "up to ~N" — N is a Poisson target, not a guarantee,
-                // and a soft cap (WebView exec time) keeps it from being literal.
+                // The top tier is framed "up to ~N": N is the rate the pacer aims at, not a
+                // guarantee, and a soft cap (WebView exec time) keeps it from being literal.
                 text = if (uiState.intensity == IntensityLevel.EXTREME) {
                     stringResource(R.string.settings_intensity_actions_per_hour_max, uiState.intensity.actionsPerHour)
                 } else {

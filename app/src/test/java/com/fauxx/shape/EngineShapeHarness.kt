@@ -439,7 +439,7 @@ internal class EngineShapeHarness(
             recordLoad(href, fromSearch = false)
             return gson.toJson("clicked")
         }
-        if (js == SerpLinkSelector.COLLECT_LINKS_JS) {
+        if (js == SerpLinkSelector.COLLECT_LINKS_JS || withText) {
             val results = corpusByCategory[dispatchedCategory].orEmpty()
                 .shuffled(serpRandom)
                 .distinctBy { runCatching { URI(it).host }.getOrNull() }
@@ -454,7 +454,8 @@ internal class EngineShapeHarness(
             }
             clickTargets.clear()
             for ((link, href) in links.zip(results)) clickTargets[SerpLinkSelector.buildClickJs(link)] = href
-            return gson.toJson(gson.toJson(SERP_CHROME_LINKS + links))
+            val all = SERP_CHROME_LINKS + links
+            return gson.toJson(gson.toJson(if (withText) all.map { mapOf("h" to it, "t" to "") } else all))
         }
         val href = clickTargets[js] ?: return gson.toJson("missing")
         recordLoad(href, fromSearch = true)

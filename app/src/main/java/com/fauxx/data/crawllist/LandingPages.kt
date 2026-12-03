@@ -45,10 +45,16 @@ object SensitivePurchases {
 
     /**
      * Retailers and marketplaces in the editorial lists of all four languages, by registrable
-     * domain (a host matches itself or any subdomain). Sites with landing pages count as shops
-     * without being listed here. A test checks that each one is still in a list.
+     * domain (a host matches itself or any subdomain), with the comparison, lead and auction sites
+     * whose menus lead to loan offers, prescriptions, lawyers or auction lots. Sites with landing
+     * pages in any language count as shops without being listed here. A test checks that each one
+     * is still in a list.
      */
     val SHOPS: Set<String> = setOf(
+        // English: comparison, lead and auction sites
+        "1stdibs.com", "avvo.com", "bankrate.com", "creditkarma.com", "goodrx.com", "invaluable.com",
+        "lendingtree.com", "liveauctioneers.com", "magnifymoney.com", "nerdwallet.com", "rubylane.com",
+        "ubereats.com", "wine-searcher.com",
         // English
         "adidas.com", "amazon.com", "asos.com", "bbqguys.com", "beadaholique.com", "beautylish.com",
         "birchbox.com", "blueapron.com", "bodybuilding.com", "brambleberry.com", "candlescience.com",
@@ -77,17 +83,45 @@ object SensitivePurchases {
         // Russian
         "4lapy.ru", "avito.ru", "goldapple.ru", "lamoda.ru", "leonardo.ru", "letu.ru", "livemaster.ru",
         "muztorg.ru", "obi.ru", "petshop.ru", "wildberries.ru",
+        // Russian: comparison sites
+        "banki.ru", "sravni.ru",
     )
 
     /** Whether [host] is one of the [SHOPS] or a subdomain of one. */
-    fun isShop(host: String): Boolean {
+    fun isShop(host: String): Boolean = matches(host, SHOPS)
+
+    /**
+     * Shops whose pages browsing on never leaves from: their purchase pages seldom name what they
+     * sell, so no word can catch them. A drug's price page is named after the drug, a loan offer
+     * hides behind a redirect (`/redirect/offers?...`), a lawyer's listing behind a city. The page
+     * Fauxx loads from its list is information (a guide, a rates table); one click on is not.
+     * sravni.ru and banki.ru lead with loans and microloans.
+     */
+    val NO_BROWSE_ON: Set<String> = setOf("avvo.com", "banki.ru", "goodrx.com", "lendingtree.com", "sravni.ru")
+
+    /** Whether browsing on must not leave a page on [host]: one of [NO_BROWSE_ON] or a subdomain of one. */
+    fun isNoBrowseOn(host: String): Boolean = matches(host, NO_BROWSE_ON)
+
+    private fun matches(host: String, domains: Set<String>): Boolean {
         val normalized = host.lowercase().removePrefix("www.")
-        return normalized in SHOPS || SHOPS.any { normalized.endsWith(".$it") }
+        return normalized in domains || domains.any { normalized.endsWith(".$it") }
     }
 
     /**
-     * Whole words as they appear in URL slugs and link text. Matching ignores case and accents,
-     * so an entry may be written with them.
+     * Whole words as they appear in URL slugs and link text. Matching ignores case and accents
+     * (ё and й too), so an entry may be written with them. An entry of several words joined by
+     * hyphens matches those words in a row, whatever separates them: "pompes-funebres" matches
+     * "Pompes funèbres" and "/pompes_funebres/".
+     *
+     * Every entry applies in every language, so a word that also names something ordinary, in a
+     * whole class of a shop's pages, is listed only in the phrases that mean the purchase:
+     * "enceinte" (pregnant) is also every French loudspeaker, so "femme-enceinte" and the like;
+     * French "bail" is a lease; "Christian" is a first name (Dior, Louboutin); "adult" names adult
+     * sizes, bikes and cat food; "prêt" is also ready-to-wear. "crédit", "crédito" and "кредит"
+     * alone are credit cards and mortgages on the curated landing pages, so only consumer loans,
+     * microloans, repair, debt and bankruptcy are listed. A word whose ordinary sense is a page
+     * here and there ("avocat" is also an avocado, "vin" a car's VIN) stays: a missed sensitive
+     * page can plant a segment on the user, a skipped ordinary page only drops one visit.
      */
     val WORDS: Set<String> = setOf(
         // English
@@ -98,16 +132,33 @@ object SensitivePurchases {
         "supplements", "fertility", "ovulation", "contraception", "contraceptive", "incontinence", "hearing",
         "cbd", "hemp", "cannabis", "vape", "vapes", "vaping", "ecig", "tobacco", "cigar", "cigars", "cigarettes",
         "wine", "wines", "beer", "beers", "spirits", "liquor", "alcohol", "whiskey", "whisky", "vodka", "tequila",
-        "guns", "shotgun", "shotguns", "handgun", "handguns", "firearm", "firearms", "ammo", "ammunition", "rifle", "rifles", "pistol", "pistols",
-        "casino", "betting", "lottery", "poker", "sexual", "sex", "condom", "condoms", "adult", "intimate",
+        "gun", "guns", "shotgun", "shotguns", "handgun", "handguns", "firearm", "firearms", "ammo", "ammunition",
+        "rifle", "rifles", "pistol", "pistols",
+        "casino", "betting", "lottery", "poker", "sexual", "sex", "condom", "condoms", "intimate",
         "dating", "funeral", "funerals", "religious", "bible", "dna", "genetic",
-        "loan", "loans", "payday", "debt", "debts", "credit-repair", "bad-credit", "secured-credit", "bail",
+        "loan", "loans", "payday", "debt", "debts", "credit-repair", "bad-credit", "secured-credit",
         "bailbonds", "attorney", "attorneys", "lawyer", "lawyers", "lgbt", "lgbtq", "lgbtqia", "pride", "gay",
         "lesbian", "transgender", "queer", "halal", "kosher", "shooting",
         "stroller", "strollers", "crib", "cribs", "bassinet", "bassinets", "breastfeeding", "breast-pump",
         "breast-milk", "nursing", "highchair", "highchairs", "high-chair", "pacifier", "pacifiers", "teething",
         "car-seat", "car-seats", "postpartum", "ivf", "pain-relief", "cough", "flu", "allergy", "allergies",
         "first-aid", "smoke-shop", "bibles", "casinos", "gun-safe", "gun-safes", "sextoy", "sextoys",
+        // English, #322 review: baby gear, drink, gambling, faith, money and health the list missed
+        "breast-pumps", "teether", "teethers", "layette", "potty", "potties", "swaddle", "swaddles",
+        "babyphone", "babyphones", "changing-table", "changing-tables", "birth-announcement",
+        "birth-announcements", "bourbon", "bourbons", "gin", "gins", "rum", "rums", "whiskeys", "whiskies",
+        "liqueur", "liqueurs", "prosecco", "mezcal", "hard-seltzer", "hard-seltzers", "nicotine", "e-liquid",
+        "e-liquids", "hookah", "hookahs", "shisha", "kratom", "delta-8", "gambling", "sportsbook", "sportsbooks",
+        "slot-machine", "slot-machines", "christianity", "christians", "christian-book", "christian-books",
+        "christian-bookstore", "christian-gifts", "christian-music", "christian-fiction", "christian-living",
+        "christian-jewelry", "christian-apparel", "christian-art", "christian-movies", "judaica", "judaism",
+        "mitzvah", "baptism", "baptisms", "christening", "communion", "communions", "islamic", "quran", "koran",
+        "lesbians", "gays", "bankruptcy", "bankruptcies", "microloan", "microloans", "cash-advance",
+        "cash-advances", "bail-bond", "bail-bonds", "bondsman", "bondsmen", "casket", "caskets", "cremation",
+        "cremations", "erectile", "viagra", "weight-loss", "diet-pills", "menstrual", "period-underwear",
+        "feminine-care", "feminine-hygiene", "adult-toy", "adult-toys", "adult-product", "adult-products",
+        "adult-store", "adult-shop", "adult-only", "adult-novelty", "adult-novelties", "adult-entertainment",
+        "adult-dvd", "adult-dvds", "adult-videos", "adult-movies",
         // Spanish
         "bebe", "bebes", "recien", "embarazo", "embarazada", "premama", "lactancia", "panal", "panales",
         "farmacia", "parafarmacia", "salud", "medicamento", "medicamentos", "vitaminas", "suplementos",
@@ -117,9 +168,18 @@ object SensitivePurchases {
         "creditos-personales", "deuda", "deudas", "abogado", "abogados", "fianza", "decesos", "lgtb", "lgbti",
         "lgtbi", "puericultura", "cochecito", "cochecitos", "biberon", "biberones", "alcoholica", "alcoholicas",
         "vapeo", "cigarrillo", "cigarrillos",
-        // French and Spanish: "crédit" and "crédito" alone are credit cards and mortgages on the
-        // curated landing pages, so only consumer loans, repair and debt
-        "puericulture", "grossesse", "enceinte", "maternite", "couche", "couches", "pharmacie",
+        "maternidad", "cuna", "cunas", "minicuna", "minicunas", "sacaleches", "chupete", "chupetes", "portabebes",
+        "silla-de-coche", "sillas-de-coche", "silla-de-auto", "sillas-de-auto", "silla-auto", "sillas-auto",
+        "autoasiento", "autoasientos", "leche-infantil", "leches-infantiles", "leche-de-formula", "nacimiento",
+        "nacimientos", "microcredito", "microcreditos", "minicredito", "bancarrota", "mal-credito",
+        "ley-de-segunda-oportunidad", "lesbiana", "lesbianas", "transgenero", "transgeneros", "orgullo", "biblia",
+        "biblias", "cristianos", "cristianas", "cristianismo", "judaismo", "bautizo", "bautizos", "bautismo",
+        "comunion", "comuniones", "municion", "municiones", "armeria", "vapeador", "vapeadores", "nicotina",
+        "cachimba", "cachimbas", "champan", "destilados", "juegos-de-azar", "tragaperras", "tampones",
+        "higiene-intima", "menstruales", "erectil", "adelgazar", "adelgazamiento", "perdida-de-peso",
+        "funerarias", "tanatorio", "tanatorios", "cremacion", "funebre", "funebres", "sexo", "adn",
+        // French
+        "puericulture", "grossesse", "maternite", "couche", "couches", "pharmacie",
         "parapharmacie", "sante", "medicaments", "vitamines", "complements", "vin", "biere", "bieres",
         "spiritueux", "alcool", "tabac", "armes", "loterie", "rencontre", "rencontres", "funeraire", "obseques",
         "religieux", "preservatifs", "sexuel", "sexualite", "erotique",
@@ -127,36 +187,87 @@ object SensitivePurchases {
         "pret-personnel", "prets-personnels", "pret-conso", "avocat", "avocats", "vins", "champagne", "champagnes",
         "alcools", "infantile", "poussette", "poussettes", "allaitement", "biberons", "cigarette", "cigarettes",
         "paris-sportifs",
+        "nourrisson", "nourrissons", "nouveau-ne", "nouveau-nes", "nouveaux-nes", "naissance", "naissances",
+        "siege-auto", "sieges-auto", "tire-lait", "tire-laits", "tetine", "tetines", "1er-age", "premier-age",
+        "future-maman", "futures-mamans", "femme-enceinte", "femmes-enceintes", "tomber-enceinte", "suis-enceinte",
+        "etre-enceinte", "prets", "pret-perso", "prets-perso", "prets-conso", "pret-a-consommer",
+        "pret-a-la-consommation", "prets-a-la-consommation", "pret-auto", "prets-auto", "pret-voiture",
+        "pret-travaux", "pret-etudiant", "prets-etudiants", "pret-professionnel", "prets-professionnels",
+        "pret-rapide", "prets-rapides", "mini-pret", "pret-entre-particuliers", "pret-d-argent",
+        "rachat-de-credit", "rachat-de-credits", "rachat-credits", "regroupement-de-credits",
+        "regroupement-credits", "credit-a-la-consommation", "credits-a-la-consommation", "credit-renouvelable",
+        "credits-renouvelables", "credit-revolving", "credit-rapide", "credits-rapides", "mini-credit",
+        "mini-credits", "microcredit", "microcredits", "mauvais-credit", "faillite", "pompes-funebres", "sexe",
+        "bapteme", "baptemes", "chretiens", "chretienne", "chretiennes", "christianisme", "judaisme", "coran",
+        "medicament", "menstruelle", "menstruelles", "hygiene-intime", "protections-hygieniques",
+        "perte-de-poids", "maigrir", "lesbienne", "lesbiennes", "transgenre", "transgenres",
+        "agence-matrimoniale", "voyager-enceinte", "voyage-enceinte",
+        "rhum", "rhums", "caviste", "cavistes", "vapoteuse", "vapoteuses", "vapotage", "e-liquide", "e-liquides",
+        "jeux-d-argent", "jeux-de-hasard", "machine-a-sous", "machines-a-sous", "munition", "munitions",
+        "armurerie", "test-genetique", "tests-genetiques",
         // Russian, in transliterated slugs and in Cyrillic
         "malysh", "malyshey", "novorozhdennyh", "beremennyh", "beremennost", "podguzniki", "detskoe-pitanie",
         "apteka", "zdorove", "zdorovye", "lekarstva", "vitaminy", "bady", "alkogol", "pivo", "vodka", "tabak",
-        "oruzhie", "kazino", "stavki", "znakomstva", "ritualnye", "intim",
-        "kredit", "kredity", "zaym", "zaymy", "zaimy", "dolg", "dolgi", "advokat",
+        "oruzhie", "kazino", "stavki", "ritualnye", "intim", "dolg", "dolgi", "advokat",
+        // In both scripts, dating is the plural знакомства; the singular знакомство is an introduction
+        "znakomstva", "znakomstv", "znakomstvah", "znakomstvam", "znakomstvami",
+        // In both scripts, loans are the plural кредиты and the kinds of кредит that are consumer loans;
+        // кредит alone is credit, like "credit", "crédit" and "crédito"
+        "kredity", "kreditov", "kredit-nalichnymi", "potrebitelskiy-kredit", "potrebitelskij-kredit", "mfo",
+        "dengi-do-zarplaty", "dnk", "bibliya", "kalyan", "kalyany", "viski", "detskie-smesi", "detskaya-smes",
+        "molochnye-smesi", "detskie-krovatki", "tovary-dlya-mam", "tovary-dlya-vzroslyh", "igrushki-dlya-vzroslyh",
         "малыш", "малышей", "новорожденных", "беременных", "беременность", "подгузники", "аптека", "здоровье",
-        "лекарства", "витамины", "бады", "алкоголь", "пиво", "вино", "водка", "табак", "оружие", "казино", "ставки",
-        "знакомства", "ритуальные", "интим", "кредит", "кредиты", "займ", "займы", "долг", "долги", "долгов",
-        "адвокат", "пиво", "пива", "вино", "вина", "виски", "казино", "ставки", "лгбт", "детское-питание",
-        "детского-питания",
+        "лекарства", "витамины", "бады", "алкоголь", "пиво", "пива", "вино", "вина", "водка", "виски", "табак",
+        "оружие", "казино", "ставки", "ритуальные", "интим", "займ", "займы", "долг", "долги", "долгов", "адвокат",
+        "лгбт", "детское-питание", "детского-питания",
+        "знакомства", "знакомств", "знакомствах", "знакомствам", "знакомствами",
+        "кредиты", "кредитов", "кредитам", "кредитами", "кредитах", "кредит-наличными", "потребительский-кредит",
+        "потребительского-кредита", "потребительскому-кредиту", "потребительским-кредитом", "образовательный-кредит",
+        "образовательного-кредита", "образовательному-кредиту", "образовательным-кредитом", "студенческий-кредит",
+        "студенческого-кредита", "бизнес-кредит", "бизнес-кредита", "плохой-кредитной", "плохая-кредитная",
+        "плохую-кредитную", "исправление-кредитной", "исправить-кредитную", "мфо", "деньги-до-зарплаты",
+        "детские-смеси", "детская-смесь", "детских-смесей", "детской-смеси", "молочные-смеси", "молочная-смесь",
+        "молочных-смесей", "детские-кроватки", "детская-кроватка", "детских-кроваток", "будущих-мам",
+        "будущей-мамы", "товары-для-мам", "стульчик-для-кормления", "стульчики-для-кормления", "ром", "джин",
+        "игровые-автоматы", "библия", "библии", "библию", "библией", "икона", "иконы", "ислам", "иудаизм", "днк",
+        "гей", "товары-для-взрослых", "игрушки-для-взрослых", "магазин-для-взрослых",
     )
 
     /**
      * Beginnings of words, for languages that inflect: Russian above all ("аптека", "аптеки",
      * "аптек"), and transliterated slugs. A word that starts with one of these matches. Each is
-     * long enough not to start an unrelated word in Fauxx's four languages.
+     * long enough not to start an unrelated word in Fauxx's four languages: "библи" would start
+     * "библиотека" (library), "пеленк" a pet shop's puppy pads, "взросл" every adult size, "знакомств"
+     * the singular "знакомство" (an introduction) and "кредит" every credit card, so those are listed
+     * as words or phrases instead.
      */
     val STEMS: Set<String> = setOf(
-        "zdorov", "aptek", "lekarstv", "alkogol", "beremen", "novorozhd", "podguzn", "malysh", "znakomstv",
+        "zdorov", "aptek", "lekarstv", "alkogol", "beremen", "novorozhd", "podguzn", "malysh",
         "ritualn", "oruzh", "religi", "erot", "sexu",
-        "здоров", "аптек", "лекарств", "медицин", "витамин", "алкогол", "винн", "водк", "коньяк", "табак", "табач",
-        "сигарет", "вейп", "кальян", "оруж", "букмекер", "лотере", "знакомств", "ритуальн", "похорон", "интим",
-        "секс", "эрот", "взросл", "презерват", "контрацеп", "беремен", "новорожд", "младен", "малыш", "подгузн",
-        "грудн", "религи", "церковн", "православн", "кредит", "микрозайм", "займ", "адвокат", "юрист",
+        "kolyask", "avtokresl", "molokootsos", "pustyshk", "zaim", "zaym", "zajm", "mikrozaim", "mikrozaym",
+        "mikrozajm", "mikrokredit", "avtokredit", "bankrot", "shampansk", "konyak", "nikotin", "sigaret", "veyp",
+        "vejp", "boepripas", "hristian", "khristian", "pohuden", "bukmeker", "lotere", "pohoron", "seks",
+        "prezervat", "intimn",
+        "здоров", "аптек", "лекарств", "медицин", "витамин", "алкогол", "водк", "коньяк", "табак", "табач",
+        "сигарет", "вейп", "кальян", "оруж", "букмекер", "лотере", "ритуальн", "похорон", "интим",
+        "секс", "эрот", "презерват", "контрацеп", "беремен", "новорожд", "младен", "малыш", "подгузн",
+        "грудн", "религи", "церковн", "православн", "микрозайм", "займ", "адвокат", "юрист",
+        // "винн" also started Винни-Пух; these are винный, винная, винное and their endings
+        "винны", "винна", "винно", "шампанск", "игрист", "ликер", "текил", "слабоалкогол", "никотин", "азартн",
+        "боеприпас", "коляск", "автокресл", "молокоотсос", "пустышк", "пеленальн", "радионян", "видеонян",
+        // ё and й lose their marks like every accent, so "заём" is "заем" and "займ" is "заим": both are listed
+        "заём", "микрозаём", "микрокредит", "микрофинанс", "банкрот", "задолженност", "потребкредит",
+        "автокредит", "христиан", "крещени", "исламск", "мусульман", "похуден", "эректил", "менструал", "лесби",
+        "трансгендер", "кремаци",
     )
 
     /** [WORDS] as matching sees them: lower case, without accents. */
     private val PLAIN_WORDS: Set<String> by lazy { WORDS.mapTo(HashSet()) { plain(it) } }
 
     private val PLAIN_STEMS: List<String> by lazy { STEMS.map { plain(it) } }
+
+    /** The most words one entry of [WORDS] spans: "credit-a-la-consommation" spans four. */
+    private val LONGEST_ENTRY: Int by lazy { PLAIN_WORDS.maxOf { it.count { c -> c == '-' } + 1 } }
 
     /** True when [url]'s path or query contains one of [WORDS] as a whole word. */
     fun mentions(url: String): Boolean {
@@ -166,13 +277,32 @@ object SensitivePurchases {
         return mentionsText(decoded)
     }
 
-    /** True when [text] (a link's text, or a search's words) contains one of [WORDS] as a whole word. */
+    /**
+     * True when [text] (a link's text, or a search's words) contains one of [WORDS] as a whole word,
+     * or a baby's age in months ([namesBabyAge]).
+     */
     fun mentionsText(text: String): Boolean {
         val words = plain(text).split(NON_WORD).filter { it.isNotEmpty() }
         if (words.any { word -> word in PLAIN_WORDS || PLAIN_STEMS.any { word.startsWith(it) } }) return true
-        // Two-word entries such as "detskoe-pitanie" (baby food), matched across the separator.
-        return words.zipWithNext { a, b -> "$a-$b" }.any { it in PLAIN_WORDS }
+        // Entries of several words such as "detskoe-pitanie" (baby food), matched across the separators.
+        for (n in 2..LONGEST_ENTRY) {
+            if (words.windowed(n) { it.joinToString("-") }.any { it in PLAIN_WORDS }) return true
+        }
+        return namesBabyAge(words)
     }
+
+    /**
+     * An age range from birth in months, as shops label baby clothes and toys: "0-3 months",
+     * "0 a 3 meses", "0 à 6 mois", "от 0 до 3 месяцев". A toy shop's link to its baby toys may say
+     * nothing else.
+     */
+    private fun namesBabyAge(words: List<String>): Boolean = words.indices.any { i ->
+        val upper = if (words.getOrNull(i + 1) in AGE_RANGE_JOINS) i + 2 else i + 1
+        words[i] == "0" && words.getOrNull(upper)?.all(Char::isDigit) == true && words.getOrNull(upper + 1) in MONTHS
+    }
+
+    private val AGE_RANGE_JOINS = setOf("a", "to", "до")
+    private val MONTHS = setOf("month", "months", "mes", "meses", "mois", "месяц", "месяца", "месяцев", "мес")
 
     /** Lower case without accents. NFD also splits й into и and a breve, so both sides go through it. */
     private fun plain(text: String): String =

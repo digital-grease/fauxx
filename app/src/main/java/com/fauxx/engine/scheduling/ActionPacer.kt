@@ -27,7 +27,9 @@ interface ActionPacer {
     /**
      * Milliseconds to wait before the next action may start at [actionsPerHour] in the allowed
      * hours [allowedStart]..[allowedEnd]; 0 when it may now. The rate and hours are the current
-     * settings, which can have changed since [startRun].
+     * settings, which can have changed since [startRun]. This wait, like the one from
+     * [afterAction], may run past the close of the allowed hours, to the next morning for one; the
+     * engine cuts every wait at the close and resigns there.
      */
     fun msUntilAllowed(nowMs: Long, actionsPerHour: Int, allowedStart: Int, allowedEnd: Int): Long
 

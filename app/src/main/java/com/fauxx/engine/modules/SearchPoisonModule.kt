@@ -459,7 +459,11 @@ class SearchPoisonModule @Inject constructor(
                     // semantics are genuine, and PhantomWebViewClient re-gates the
                     // resulting navigation.
                     if (!botChecked && maxLinks > 0 && clock.currentTimeMillis() < deadline && clicks) {
-                        val hrefs = collectSerpLinks(webView)
+                        val serpLinks = collectSerpLinks(webView)
+                        val hrefs = serpLinks.map { it.href }
+                        // A result's text, by address: its title often names what the page sells.
+                        val textOf = serpLinks.groupBy({ it.href }, { it.text })
+                            .mapValues { (_, texts) -> texts.joinToString(" ") }
                         // #322 item 7: a search with no purchase to make never clicks a shop's
                         // result, since a product page's address seldom names its department.
                         val noShops = category in SensitivePurchases.NO_SHOP_CLICK_CATEGORIES ||
@@ -470,7 +474,8 @@ class SearchPoisonModule @Inject constructor(
                             isAllowed = crawlListManager::isCuratedHost,
                             // #322 item 7: a result on a shop's site, never in a sensitive section.
                             isBlocked = { url ->
-                                blocklist.isUrlBlocked(url) || crawlListManager.isSensitiveShopPage(url) ||
+                                blocklist.isUrlBlocked(url) ||
+                                    crawlListManager.isSensitiveShopPage(url, textOf[url].orEmpty()) ||
                                     (noShops && runCatching { java.net.URI(url).host }.getOrNull()
                                         ?.let(crawlListManager::isShopHost) != false)
                             },
@@ -594,13 +599,13 @@ class SearchPoisonModule @Inject constructor(
         SearchLoad(ok = false, failure = null)
     }
 
-    /** Harvest anchor hrefs from the loaded SERP; empty on timeout or eval failure. */
-    private suspend fun collectSerpLinks(webView: android.webkit.WebView): List<String> =
+    /** Harvest anchors and their text from the loaded SERP; empty on timeout or eval failure. */
+    private suspend fun collectSerpLinks(webView: android.webkit.WebView): List<SerpLinkSelector.PageLink> =
         withTimeoutOrNull(SERP_EXTRACT_TIMEOUT_MS) {
             withContext(Dispatchers.Main) {
                 suspendCancellableCoroutine { cont ->
-                    webView.evaluateJavascript(SerpLinkSelector.COLLECT_LINKS_JS) { result ->
-                        if (cont.isActive) cont.resume(SerpLinkSelector.parseHrefs(result))
+                    webView.evaluateJavascript(SerpLinkSelector.COLLECT_LINKS_WITH_TEXT_JS) { result ->
+                        if (cont.isActive) cont.resume(SerpLinkSelector.parseLinks(result))
                     }
                 }
             }

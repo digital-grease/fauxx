@@ -26,6 +26,7 @@ class SessionHabitsTest {
             assertTrue(h.endEarly in 0.1..0.3)
             assertTrue(h.browseChance in 0.45..0.8)
             assertTrue(h.browseMean in 1.5..3.0)
+            assertTrue(h.bedtimeLeadMs in 10L * 60_000..40L * 60_000)
         }
     }
 

@@ -142,6 +142,46 @@ class DeviceDeriverTest {
         assertTrue("expected more than one mobile model over many personas", models.size > 1)
     }
 
+    // --- parsing: a catalog Gson cannot read must be refused, not used ---
+
+    @Test
+    fun `the bundled catalog parses with templates in both lists`() {
+        val json = RuntimeEnvironment.getApplication().assets.open("device_templates.json").bufferedReader().use { it.readText() }
+        val catalog = DeviceCatalog.parse(json)
+        assertTrue(catalog.mobile.isNotEmpty())
+        assertTrue(catalog.desktop.isNotEmpty())
+    }
+
+    @Test
+    fun `a catalog whose field names do not match is refused`() {
+        // What a release build saw when R8 had renamed mobile and desktop to a and b: Gson matched
+        // nothing, left both lists null, and threw nothing.
+        val renamed = """{"mobile": [], "desktop": []}""".replace("mobile", "a").replace("desktop", "b")
+        assertParseFails(renamed)
+        assertParseFails("""{"mobile": [], "desktop": []}""")
+        assertParseFails("{}")
+    }
+
+    @Test
+    fun `a template or brand with a missing field is refused`() {
+        val brand = """{"name": "Chromium", "version": "{MAJOR}"}"""
+        fun template(model: String = "\"Pixel 8\"", brands: String = "[$brand]") = """
+            {"model": $model, "platform": "Android", "platformVersion": "14.0.0",
+             "uaTemplate": "Mozilla/5.0 Chrome/{MAJOR}", "isMobile": true, "brands": $brands,
+             "screenWidth": 412, "screenHeight": 915, "devicePixelRatio": 2.6,
+             "hardwareConcurrency": 8, "deviceMemory": 8}
+        """
+        fun catalog(mobile: String) = """{"mobile": [$mobile], "desktop": [${template()}]}"""
+        DeviceCatalog.parse(catalog(template()))
+        assertParseFails(catalog(template(model = "null")))
+        assertParseFails(catalog(template(brands = """[{"n": "Chromium", "v": "1"}]""")))
+    }
+
+    private fun assertParseFails(json: String) {
+        val result = runCatching { DeviceCatalog.parse(json) }
+        assertTrue("expected $json to be refused", result.isFailure)
+    }
+
     // --- shared-asset checksum (vendor + checksum contract with fauxx-desktop#47) ---
 
     @Test

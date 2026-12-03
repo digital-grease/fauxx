@@ -43,7 +43,7 @@
             tools:node="merge">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Generates synthetic, off-profile browsing activity continuously in the background to dilute user-identifying signal available to third-party data brokers and ad-tech trackers. The service cannot be an instant-off/on worker because its privacy value depends on maintaining a stable, human-like traffic rhythm (Poisson-distributed cadence, 5-20 minute gaps, circadian quiet hours) that short-lived tasks cannot sustain." />
+                android:value="Generates synthetic, off-profile browsing activity in the background to dilute user-identifying signal available to third-party data brokers and ad-tech trackers. The service cannot be an instant-off/on worker because its privacy value depends on keeping a human-like rhythm that short-lived tasks cannot sustain: sessions of browsing separated by breaks of minutes to hours, only inside the hours the user allows, and shaped like a person's day, with a gradual start in the morning and a wind-down before bedtime." />
         </service>
     </application>
 

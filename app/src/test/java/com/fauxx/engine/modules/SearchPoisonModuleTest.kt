@@ -256,10 +256,14 @@ class SearchPoisonModuleTest {
         coEvery { webViewPool.acquire() } returns webView
     }
 
-    /** Stubs evaluateJavascript: the harvest JS yields [hrefs]; click JS reports clicked. */
-    private fun stubSerp(hrefs: List<String>): MutableList<String> {
+    /**
+     * Stubs evaluateJavascript: the harvest JS yields [hrefs], each with its text from [texts] (none
+     * by default); click JS reports clicked.
+     */
+    private fun stubSerp(hrefs: List<String>, texts: Map<String, String> = emptyMap()): MutableList<String> {
         val scripts = mutableListOf<String>()
-        val outer = com.google.gson.Gson().toJson(com.google.gson.Gson().toJson(hrefs))
+        val links = hrefs.map { mapOf("h" to it, "t" to texts[it].orEmpty()) }
+        val outer = com.google.gson.Gson().toJson(com.google.gson.Gson().toJson(links))
         every { webView.evaluateJavascript(capture(scripts), any()) } answers {
             val js = firstArg<String>()
             val cb = secondArg<android.webkit.ValueCallback<String>>()
@@ -397,6 +401,25 @@ class SearchPoisonModuleTest {
             assertTrue("$query: something is clicked", clicks.isNotEmpty())
             if (!shopAllowed) assertTrue("$query clicked a shop: $clicks", clicks.none { it.contains("shop.example") })
         }
+    }
+
+    // (h2c) A result's text is checked with its address: a shop's product page can be named only
+    // in its title.
+    @Test
+    fun `a shop result whose text names a sensitive purchase is not clicked`() = runTest(testDispatcher) {
+        safeSession("best cast iron skillet")
+        val shopUrl = "https://www.shop.example/ip/Gift-Set/123"
+        every { crawlListManager.isCuratedHost(any()) } returns true
+        every { crawlListManager.isShopHost(any()) } returns true
+        every { crawlListManager.isSensitiveShopPage(any(), any()) } answers {
+            com.fauxx.data.crawllist.SensitivePurchases.mentionsText(secondArg())
+        }
+        val scripts = stubSerp(listOf(shopUrl), texts = mapOf(shopUrl to "Kentucky Bourbon Whiskey Gift Set"))
+        captureLoads()
+
+        newModule().onAction(CategoryPool.COOKING)
+
+        assertTrue(scripts.filter { it.contains(".click()") }.none { it.contains("shop.example") })
     }
 
     // (h3) Multi-step session: max draws exercise 3 refinements on the last engine.

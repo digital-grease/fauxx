@@ -125,6 +125,10 @@ internal data class StreamShape(
     val firstLoadMinutesAfterStartMedian: Double,
     /** Share of active days whose first page load comes within a minute of the window opening. */
     val daysStartingOnTheHour: Double,
+    /** Median minutes from each active day's last page load to the window's close. */
+    val lastLoadMinutesBeforeCloseMedian: Double,
+    /** Share of active days whose last page load comes within [AT_THE_CLOSE_MS] of the close. */
+    val daysEndingAtTheClose: Double,
     /** Shares of the day's loads in the window's first two hours and in its last hour (#322 item 5). */
     val firstTwoHoursShare: Double,
     val lastHourShare: Double,
@@ -162,6 +166,12 @@ internal data class StreamShape(
         private const val RE_SEARCH_WINDOW_MS = 2L * 60 * 1000
         private const val REVISIT_LOOKBACK_DAYS = 14
         private const val ON_THE_HOUR_MS = 60_000L
+
+        /**
+         * A day whose last load comes this close to the close ended there: the engine starts no
+         * action in the window's last two minutes, so an action cut short by it ends about here.
+         */
+        const val AT_THE_CLOSE_MS = 3L * 60 * 1000
 
         fun measure(recording: StreamRecording): StreamShape {
             val dayStarts = dayStarts(recording.startEpochMs, recording.days)
@@ -235,6 +245,12 @@ internal data class StreamShape(
                 daysStartingOnTheHour = share(firstLoadOffsets(loads, dayStarts, recording.allowedStart)) {
                     it < ON_THE_HOUR_MS
                 },
+                lastLoadMinutesBeforeCloseMedian = quantile(
+                    lastLoadOffsets(loads, dayStarts, recording.allowedStart, recording.allowedEnd).map { it / 60_000.0 }, 0.5,
+                ),
+                daysEndingAtTheClose = share(
+                    lastLoadOffsets(loads, dayStarts, recording.allowedStart, recording.allowedEnd),
+                ) { it <= AT_THE_CLOSE_MS },
                 weekendToWeekdayRatio = weekendRatio(loadsByDay, dayStarts),
                 webTopCategoryShare = share(recording.actions.filter { it.success && it.category != null }) {
                     it.category in WEB_TOP_CATEGORIES
@@ -356,6 +372,29 @@ internal data class StreamShape(
                     val first = dayLoads.filter { it.atMs >= opens }.minOfOrNull { it.atMs } ?: return@mapNotNull null
                     (first - opens).toDouble()
                 }
+
+        /**
+         * Milliseconds from each active day's last page load to its window's close. Only for a
+         * window that opens and closes on the same day; empty otherwise.
+         */
+        private fun lastLoadOffsets(
+            loads: List<StreamEvent>,
+            dayStarts: LongArray,
+            allowedStart: Int,
+            allowedEnd: Int,
+        ): List<Double> {
+            if (allowedStart >= allowedEnd || AllowedHours.isAllDay(allowedStart, allowedEnd)) return emptyList()
+            return loads.groupBy { dayIndex(dayStarts, it.atMs) }
+                .mapNotNull { (day, dayLoads) ->
+                    day ?: return@mapNotNull null
+                    val closes = Calendar.getInstance().apply {
+                        timeInMillis = dayStarts[day]
+                        add(Calendar.HOUR_OF_DAY, allowedEnd)
+                    }.timeInMillis
+                    val last = dayLoads.filter { it.atMs < closes }.maxOfOrNull { it.atMs } ?: return@mapNotNull null
+                    (closes - last).toDouble()
+                }
+        }
 
         private enum class WindowPart { FIRST_TWO_HOURS, MIDDLE, LAST_HOUR, OUTSIDE }
 

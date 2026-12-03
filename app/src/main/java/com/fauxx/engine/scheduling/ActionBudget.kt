@@ -20,7 +20,8 @@ import kotlin.math.ceil
  *
  * The budget never carries over from one allowed-hours window to the next: [replay] rebuilds it
  * from the action log, starting empty when the window opened, so a day's total stays at or under
- * what that day accrues however often the engine is stopped and started. With a [pace] (the
+ * what that day accrues however often the engine is stopped and started; and an engine that runs
+ * on into the next window empties it as the window opens ([startWindow]). With a [pace] (the
  * persona's daily rhythm, #322 item 5) a day accrues its day factor times the rate times the
  * window's length, and those factors average at most 1 over each week: the displayed rate holds as
  * a weekly average (owner ruling on #322).
@@ -67,6 +68,17 @@ class ActionBudget private constructor(
             t += step
         }
         return total
+    }
+
+    /**
+     * Start the allowed-hours window that opened at [windowStartMs]: a budget last updated before
+     * then empties as of the opening, debt included, as [replay] would rebuild it. What was saved
+     * by the end of one window, such as at the persona's bedtime, never pays for the next.
+     */
+    fun startWindow(windowStartMs: Long) {
+        if (updatedAtMs >= windowStartMs) return
+        balance = 0.0
+        updatedAtMs = windowStartMs
     }
 
     /** Whether one action is paid for. */

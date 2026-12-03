@@ -48,6 +48,34 @@ class SameSiteLinksTest {
     }
 
     @Test
+    fun `cart and checkout links are skipped as more shop platforms and languages name them`() {
+        val links = candidates(
+            listOf(
+                "https://www.news.example/index.php?main_page=product_info&action=buy_now&products_id=7",
+                "https://www.news.example/ShoppingCart.asp?ProductCode=ABC",
+                "https://www.news.example/shopping_cart.php?add=12",
+                "https://www.news.example/add_cart.php?id=4",
+                "https://www.news.example/12345/checkouts/abcdef",
+                "https://www.news.example/produit/ajouter-au-panier/12",
+                "https://www.news.example/producto/anadir-al-carrito/12",
+                "https://www.news.example/catalog/v-korzinu/12",
+                "https://www.news.example/world/address-book-review",
+            ),
+        )
+        assertEquals(listOf("https://www.news.example/world/address-book-review"), links)
+    }
+
+    @Test
+    fun `a link's text can say it buys something`() {
+        for (text in listOf("Add to Cart", "BUY NOW", "Ajouter au panier", "Añadir al carrito", "В корзину", "Купить в 1 клик")) {
+            assertEquals(text, true, SameSiteLinks.isCartText(text))
+        }
+        for (text in listOf("Kitchen", "Cart racing news", "Le panier de la semaine", "Корзины для белья")) {
+            assertEquals(text, false, SameSiteLinks.isCartText(text))
+        }
+    }
+
+    @Test
     fun `account, cart, sharing and file links are skipped`() {
         val links = candidates(
             listOf(

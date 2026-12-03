@@ -3,6 +3,7 @@ package com.fauxx.engine.modules
 import android.webkit.WebView
 import com.fauxx.data.crawllist.CrawlListManager
 import com.fauxx.data.crawllist.DomainBlocklist
+import com.fauxx.data.crawllist.SensitivePurchases
 import com.fauxx.data.querybank.QueryBlocklist
 import com.fauxx.engine.PoisonProfileRepository
 import com.fauxx.engine.scheduling.SessionHabitsSource
@@ -62,9 +63,12 @@ interface SiteBrowsing {
  * anchor, so the navigation, its referrer and the site's click instrumentation are genuine; the
  * WebView client still re-checks every navigation against the blocklist. On a shop's site it never
  * follows a link to a sensitive purchase, by its address or its text
- * ([CrawlListManager.isSensitiveShopPage], #322 item 7). Steps on one site are
- * more than [MIN_SAME_SITE_GAP_MS] apart, the crawl list's per-domain minimum, and browsing stops
- * at a page that failed to load (an error page or a bot check), or when no link qualifies.
+ * ([CrawlListManager.isSensitiveShopPage], #322 item 7), never follows a link whose text puts
+ * something in a cart, and never leaves a page on a site whose purchase pages no word can catch
+ * ([SensitivePurchases.isNoBrowseOn]). Steps on one site are more than [MIN_SAME_SITE_GAP_MS]
+ * apart, the crawl list's per-domain minimum, and browsing stops at a page that failed to load (an
+ * error page or a bot check), when no link qualifies, or when a redirect has left the site it
+ * started on: the new site's links were never vetted.
  */
 @Singleton
 class SiteBrowser @Inject constructor(
@@ -87,6 +91,8 @@ class SiteBrowser @Inject constructor(
         )
         val max = maxPages(ceiling)
         if (max == 0) return 0
+        val startHost = withContext(Dispatchers.Main) { webView.url }?.let(SameSiteLinks::hostOf) ?: return 0
+        if (SensitivePurchases.isNoBrowseOn(startHost)) return 0
         val h = runCatching { habits.habits() }.getOrNull() ?: return 0
         if (random.nextDouble() >= h.browseChance) return 0
         val pages = pageCount(h.browseMean, max)
@@ -96,6 +102,8 @@ class SiteBrowser @Inject constructor(
         var followed = 0
         while (followed < pages) {
             val pageUrl = withContext(Dispatchers.Main) { webView.url } ?: break
+            // A redirect took the visit to another site, whose links nothing vetted.
+            if (SameSiteLinks.hostOf(pageUrl) != startHost) break
             visited += SameSiteLinks.normalize(pageUrl)
             val links = collectLinks(webView)
             // A link's text, by address without the fragment, as the candidates are compared.
@@ -107,7 +115,9 @@ class SiteBrowser @Inject constructor(
                     // On a shop's site, never into a section whose purchase intent is sensitive, by
                     // its address or by the link's text (#322 item 7).
                     isBlocked = {
-                        blocklist.isUrlBlocked(it) || crawlListManager.isSensitiveShopPage(it, textOf[it].orEmpty())
+                        val text = textOf[it].orEmpty()
+                        blocklist.isUrlBlocked(it) || SameSiteLinks.isCartText(text) ||
+                            crawlListManager.isSensitiveShopPage(it, text)
                     },
                     isSensitive = { queryBlocklist.isBlockedInAnyLocale(it) },
                 ),
@@ -223,9 +233,23 @@ object SameSiteLinks {
         "carrito", "cesta", "cuenta", "mi-cuenta", "pedido", "pedidos", "iniciar-sesion", "favoritos",
         "korzina", "lk", "zakaz", "zakazy", "izbrannoe", "vhod",
         // Links that put something in the cart, as shop platforms name them (`addToCart.php`,
-        // WooCommerce's `?add-to-cart=12`).
+        // WooCommerce's `?add-to-cart=12`, Volusion's `ShoppingCart.asp`, osCommerce's
+        // `shopping_cart.php?add=`, Shopify's `/checkouts/`), in the four languages.
         "addtocart", "add-to-cart", "add_to_cart", "addtobasket", "add-to-basket", "addtobag", "add-to-bag",
-        "addtowishlist", "add-to-wishlist", "buy-now", "buynow",
+        "addtowishlist", "add-to-wishlist", "buy-now", "buynow", "buy_now", "add-cart", "add_cart",
+        "addcart", "shoppingcart", "shopping_cart", "checkouts", "ajouter-au-panier", "ajout-panier",
+        "anadir-al-carrito", "agregar-al-carrito", "v-korzinu", "dobavit-v-korzinu",
+    )
+
+    /**
+     * Link texts that put something in a cart or buy it at once, lower case: a button can carry
+     * a product's own address, so only its words say what a click does.
+     */
+    private val CART_TEXTS = listOf(
+        "add to cart", "add to bag", "add to basket", "buy now", "buy it now",
+        "ajouter au panier", "acheter maintenant", "achat immediat",
+        "anadir al carrito", "agregar al carrito", "anadir a la cesta", "comprar ahora",
+        "в корзину", "купить сейчас", "купить в 1 клик", "купить в один клик", "оформить заказ",
     )
 
     private val SKIPPED_EXTENSIONS = setOf(
@@ -270,8 +294,16 @@ object SameSiteLinks {
 
     private const val MAX_DEPTH_WEIGHT = 3
 
-    private fun hostOf(url: String): String? =
+    /** [url]'s host, lower case and without `www.`, or null when it has none. */
+    fun hostOf(url: String): String? =
         runCatching { URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")
+
+    /** Whether a link's [text] puts something in a cart or buys it at once ([CART_TEXTS]). */
+    fun isCartText(text: String): Boolean {
+        val plain = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "").replace(Regex("\\s+"), " ")
+        return CART_TEXTS.any { plain.contains(it) }
+    }
 
     private fun depthOf(url: String): Int =
         runCatching { URI(url).path }.getOrNull().orEmpty().split('/').count { it.isNotBlank() }
@@ -291,7 +323,8 @@ object SameSiteLinks {
         return query.split('&').any { param ->
             val name = param.substringBefore('=')
             val value = param.substringAfter('=', "")
-            name in SKIPPED_WORDS || value in SKIPPED_WORDS || (name == "action" && value.startsWith("add"))
+            name in SKIPPED_WORDS || value in SKIPPED_WORDS || name == "add" ||
+                (name == "action" && (value.startsWith("add") || value.startsWith("buy")))
         }
     }
 

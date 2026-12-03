@@ -634,6 +634,99 @@ class PoisonEngineWakeTest {
         )
     }
 
+    // --- the close of the allowed hours ---
+
+    /** Allowed 07:00 to 23:00, so tonight's close is [CLOSE] and the next opening [NEXT_OPEN]. */
+    private val eveningProfile = baseProfile.copy(allowedHoursStart = 7, allowedHoursEnd = 23)
+
+    @Test
+    fun `a wait after an action that runs past the close ends there and the engine resigns`() {
+        // #322 review (E6): with the CPU asleep a wait ends only at its alarm, so a break that
+        // straddled the close ran on, about an hour on a typical night and into the next morning on
+        // some, with the engine still reporting itself active.
+        val clock = FakeClock(NOON + 10 * HOUR + 30 * MINUTE) // 22:30
+        val wakeup = FakeWakeup()
+        var actions = 0
+        val search = searchModule { actions++; success() }
+        engine = buildEngine(clock, wakeup = wakeup, searchModule = search, nextDelayMs = 2 * HOUR, profile = eveningProfile)
+        var resignedWith: ResumeSpec? = null
+        engine.setOnLongPause { resignedWith = it }
+        try {
+            engine.start()
+            advance(clock, by = 500)
+            assertEquals(1, actions)
+            assertEquals(EngineState.ACTIVE, engine.engineState.value)
+            val alarm = wakeup.scheduled.last()
+            assertTrue(
+                "the wait ends at the close, not two hours on: ${(alarm - CLOSE) / 1000} s after it",
+                alarm in CLOSE..CLOSE + 1_000,
+            )
+
+            sleepCpu(clock, alarm - clock.nowMs)
+            wakeup.fire()
+            sched.runCurrent()
+
+            assertEquals("resigns, resuming at the next opening", ResumeSpec.AtTime(NEXT_OPEN), resignedWith)
+            assertEquals(EngineState.PAUSED_QUIET_HOURS, engine.engineState.value)
+            assertEquals("no action after the close", 1, actions)
+        } finally {
+            engine.stop()
+        }
+    }
+
+    @Test
+    fun `a wait before an action that runs into the night ends at the close too`() {
+        // The pacer's wait for the next action can run to the next morning: late in the wind-down the
+        // next action may only be paid for on tomorrow's ramp, and after the persona's bedtime the
+        // wait runs to the next opening on purpose.
+        val clock = FakeClock(NOON + 10 * HOUR + 30 * MINUTE) // 22:30
+        val wakeup = FakeWakeup()
+        var actions = 0
+        val search = searchModule { actions++; success() }
+        val overnight = object : ActionPacer by FixedPacer(MINUTE) {
+            override fun msUntilAllowed(nowMs: Long, actionsPerHour: Int, allowedStart: Int, allowedEnd: Int): Long =
+                9 * HOUR
+        }
+        engine = buildEngine(clock, wakeup = wakeup, searchModule = search, profile = eveningProfile, pacer = overnight)
+        var resignedWith: ResumeSpec? = null
+        engine.setOnLongPause { resignedWith = it }
+        try {
+            engine.start()
+            advance(clock, by = 500)
+            assertEquals(0, actions)
+            val alarm = wakeup.scheduled.last()
+            assertTrue(
+                "the wait ends at the close, not at 07:30: ${(alarm - CLOSE) / 1000} s after it",
+                alarm in CLOSE..CLOSE + 1_000,
+            )
+
+            sleepCpu(clock, alarm - clock.nowMs)
+            wakeup.fire()
+            sched.runCurrent()
+
+            assertEquals(ResumeSpec.AtTime(NEXT_OPEN), resignedWith)
+            assertEquals(0, actions)
+        } finally {
+            engine.stop()
+        }
+    }
+
+    @Test
+    fun `a wait inside the window that ends before the close is left alone`() {
+        val clock = FakeClock(NOON + 10 * HOUR) // 22:00
+        val wakeup = FakeWakeup()
+        val actions = mutableListOf<Long>()
+        val search = searchModule { actions += clock.nowMs; success() }
+        engine = buildEngine(clock, wakeup = wakeup, searchModule = search, nextDelayMs = 20 * MINUTE, profile = eveningProfile)
+        try {
+            engine.start()
+            advance(clock, by = 500)
+            assertEquals(actions.single() + 20 * MINUTE, wakeup.scheduled.last())
+        } finally {
+            engine.stop()
+        }
+    }
+
     // --- helpers ---
 
     private fun success() = ActionLogEntity(
@@ -678,9 +771,10 @@ class PoisonEngineWakeTest {
         blocklistFailed: Boolean = false,
         profile: PoisonProfile = baseProfile,
         loopDispatcher: CoroutineDispatcher = StandardTestDispatcher(sched),
+        pacer: ActionPacer = FixedPacer(nextDelayMs),
     ): PoisonEngine {
         val profileRepo: PoisonProfileRepository = mockk { every { getProfile() } returns profile }
-        val scheduler: ActionPacer = FixedPacer(nextDelayMs)
+        val scheduler: ActionPacer = pacer
         val dispatcher: ActionDispatcher = mockk { coEvery { selectCategory() } returns CategoryPool.GAMING }
         val noopModule: Module = mockk(relaxed = true) { every { isEnabled() } returns false }
         val connectivityManager: android.net.ConnectivityManager = mockk(relaxed = true)
@@ -723,6 +817,7 @@ class PoisonEngineWakeTest {
 
     private companion object {
         const val MINUTE = 60_000L
+        const val HOUR = 60 * MINUTE
 
         /** Today's local 12:00. With allowed hours 0-0 (always on) the hour does not matter. */
         val NOON: Long = java.util.Calendar.getInstance().apply {
@@ -730,6 +825,17 @@ class PoisonEngineWakeTest {
             set(java.util.Calendar.MINUTE, 0)
             set(java.util.Calendar.SECOND, 0)
             set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        /** Today's local 23:00 and tomorrow's 07:00, the close and the next opening of 07-23. */
+        val CLOSE: Long = java.util.Calendar.getInstance().apply {
+            timeInMillis = NOON
+            set(java.util.Calendar.HOUR_OF_DAY, 23)
+        }.timeInMillis
+        val NEXT_OPEN: Long = java.util.Calendar.getInstance().apply {
+            timeInMillis = NOON
+            add(java.util.Calendar.DAY_OF_MONTH, 1)
+            set(java.util.Calendar.HOUR_OF_DAY, 7)
         }.timeInMillis
     }
 }

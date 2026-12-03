@@ -36,7 +36,9 @@ import javax.inject.Singleton
  * @property wakeDelayMs Time after the allowed hours open before the persona's day starts (#322
  *   item 5).
  * @property rampMs How long its day takes to ramp up to full activity.
- * @property windDownMs How long it winds down before the allowed hours end.
+ * @property windDownMs How long it winds down before its bedtime.
+ * @property bedtimeLeadMs How long before the allowed hours end the persona's day ends, on a typical
+ *   day ([DailyRhythm.bedtimeLeadMs] varies it from day to day).
  * @property lateNightChance Chance a night skips the wind-down.
  * @property weekendRatio A weekend day's volume over a weekday's; below 1 for a persona busier on
  *   weekdays.
@@ -55,6 +57,7 @@ data class SessionHabits(
     val wakeDelayMs: Long = 0L,
     val rampMs: Long = 0L,
     val windDownMs: Long = 0L,
+    val bedtimeLeadMs: Long = 0L,
     val lateNightChance: Double = 0.0,
     val weekendRatio: Double = 1.0,
     val dailySpread: Double = 0.0,
@@ -77,6 +80,7 @@ data class SessionHabits(
         private val WAKE_DELAY_MIN = 0..120
         private val RAMP_MIN = 60..180
         private val WIND_DOWN_MIN = 60..180
+        private val BEDTIME_LEAD_MIN = 10..40
         private val LATE_NIGHT_PER_MILLE = 50..200
         private val WEEKEND_RATIO_PER_MILLE = 600..1_800
         private val DAILY_SPREAD_PER_MILLE = 150..350
@@ -85,7 +89,7 @@ data class SessionHabits(
 
         /**
          * Mid-range habits: what [SessionHabitsSource.DEFAULT] gives tests that need no persona. Its
-         * days are flat (no wake time, ramp or wind-down, every day the same), so tests of the
+         * days are flat (no wake time, ramp, wind-down or bedtime, every day the same), so tests of the
          * pacing are not tests of [DailyRhythm] too.
          */
         val DEFAULT = SessionHabits(
@@ -117,6 +121,7 @@ data class SessionHabits(
             wakeDelayMs = draw(key, "wake", WAKE_DELAY_MIN) * 60_000L,
             rampMs = draw(key, "ramp", RAMP_MIN) * 60_000L,
             windDownMs = draw(key, "wind-down", WIND_DOWN_MIN) * 60_000L,
+            bedtimeLeadMs = draw(key, "bedtime", BEDTIME_LEAD_MIN) * 60_000L,
             lateNightChance = perMille(key, "late", LATE_NIGHT_PER_MILLE),
             weekendRatio = perMille(key, "weekend", WEEKEND_RATIO_PER_MILLE),
             dailySpread = perMille(key, "daily-spread", DAILY_SPREAD_PER_MILLE),

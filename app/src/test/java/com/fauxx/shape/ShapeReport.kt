@@ -49,6 +49,8 @@ internal object ShapeReport {
             Row("Searches followed by another within 2 min", pct(shape.reSearchShare), "43%"),
             Row("First load after the window opens (median)", "${num(shape.firstLoadMinutesAfterStartMedian, 1)} min", "ramp over about 4 h"),
             Row("Days starting within a minute of the window opening", pct(shape.daysStartingOnTheHour), "-"),
+            Row("Last load before the window closes (median)", "${num(shape.lastLoadMinutesBeforeCloseMedian, 1)} min", "taper after 22:00"),
+            Row("Days ending within 3 minutes of the close", pct(shape.daysEndingAtTheClose), "-"),
             Row(
                 "Loads in the window's first 2 hours / last hour",
                 "${pct(shape.firstTwoHoursShare)} / ${pct(shape.lastHourShare)}",
