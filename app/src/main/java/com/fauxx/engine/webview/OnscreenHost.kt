@@ -9,6 +9,7 @@ import android.media.ImageReader
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.WebView
 import timber.log.Timber
 
@@ -61,6 +62,13 @@ fun interface OnscreenHostFactory {
  * `devicePixelRatio` read the same as before. The reader is only [OUTPUT_SIZE] pixels square: the
  * display's composition is scaled into it, which keeps the cost of the buffers small without
  * changing how the page itself renders.
+ *
+ * The presentation's window takes neither input focus nor touches. Before Android 10 a phone has
+ * one input focus for all its displays, and a focusable window here took it from whatever app was
+ * in front as soon as the first page was drawn: the keyboard closed, and every key the user typed
+ * went to the hidden page for as long as the engine ran (seen on Android 8.0 in the v0.10.0
+ * end-to-end test). From Android 10 each display has its own focus and this window never had it, so
+ * the flags change nothing a page can see there.
  */
 class VirtualDisplayHost(
     private val context: Context,
@@ -114,6 +122,9 @@ class VirtualDisplayHost(
             ) ?: throw IllegalStateException("virtual display not created")
             display = virtualDisplay
             return Presentation(context, virtualDisplay.display).also {
+                it.window?.addFlags(
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                )
                 it.show()
                 presentation = it
             }
