@@ -2,17 +2,15 @@ package com.fauxx.ui
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
-import android.os.LocaleList
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.res.stringResource
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,10 +19,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.fauxx.R
 import com.fauxx.di.PreferenceKeys
 import com.fauxx.di.fauxxDataStore
+import com.fauxx.locale.AppLocale
+import com.fauxx.sync.SyncResume
 import com.fauxx.logging.BootGuard
 import com.fauxx.logging.CrashDetector
 import com.fauxx.service.PhantomForegroundService
@@ -39,7 +41,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import java.util.Locale
 import javax.inject.Inject
 
 /**
@@ -56,35 +57,36 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var bootGuard: BootGuard
 
+    @Inject
+    lateinit var syncResume: SyncResume
+
+    /** The language this activity was created in, below Android 13 (null: the phone's). */
+    private var createdWithTag: String? = null
+
     /**
-     * Apply the per-app language stored by `AppCompatDelegate.setApplicationLocales()`
-     * to this Activity's base context before resources are inflated.
-     *
-     * On API 33+ Android propagates the locale automatically; this override is harmless
-     * because the system has already updated the configuration. On API 26–32 the AppCompat
-     * backport stores the choice but only auto-applies it when the host activity extends
-     * `AppCompatActivity`. fauxx is pure Compose on `ComponentActivity`, so we do the
-     * application manually here. `AppCompatDelegate.getApplicationLocales()` is a sync
-     * read backed by AppCompat's own SharedPreferences (populated at process start by
-     * `AppLocalesMetadataHolderService` with `autoStoreLocales=true`).
+     * Below Android 13, apply the language chosen in the app ([AppLocale]) before any resource
+     * is read. From Android 13 the system has already applied its per-app language and this
+     * returns [newBase] unchanged.
      */
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(applyAppLocale(newBase))
-    }
-
-    private fun applyAppLocale(base: Context): Context {
-        val locales = AppCompatDelegate.getApplicationLocales()
-        if (locales.isEmpty) return base
-        val first = locales[0] ?: return base
-        Locale.setDefault(first)
-        val config = Configuration(base.resources.configuration)
-        config.setLocales(LocaleList(first))
-        return base.createConfigurationContext(config)
+        createdWithTag = AppLocale.load(newBase)
+        super.attachBaseContext(AppLocale.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+
+        // Below Android 13 nothing else recreates the activity when the language chosen in the
+        // app changes (the pickers, or Clear All Data); the new instance applies it in
+        // attachBaseContext.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    AppLocale.tag.collect { tag -> if (tag != createdWithTag) recreate() }
+                }
+            }
+        }
 
         // Boot-hang guard (#157): count this interactive start before anything below can
         // hang Main (reconcileEngineState → FGS → WebView pool; setContent inflation).
@@ -120,6 +122,8 @@ class MainActivity : ComponentActivity() {
 
         if (!inSafeMode) {
             reconcileEngineState(intent)
+            // LAN sync as the user left it: on again if it was on, with its manual address.
+            lifecycleScope.launch { syncResume.onAppOpened(this@MainActivity) }
         }
 
         // Surface a one-time toast to the user the first time we exit safe mode so they

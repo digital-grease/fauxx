@@ -10,6 +10,12 @@ import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import android.os.Build
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import org.junit.Assume.assumeTrue
+import android.os.ParcelFileDescriptor
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -52,6 +58,63 @@ class PhantomWebViewPoolInstrumentedTest {
             pool.release(webView)
             pool.destroy()
         }
+    }
+
+    /**
+     * Destroying the pool ends the renderer processes its WebViews used. Without it they stayed
+     * bound to Fauxx's process for hours after a quiet-hours stop (v0.10.0 end-to-end run,
+     * WebView 158). Checked by process, as the end-to-end run measured it: the WebView renderer
+     * processes that appear while the pool loads a page are all gone shortly after destroy().
+     */
+    @Test
+    fun destroy_endsTheRenderersThePoolUsed() = runBlocking {
+        assumeTrue("WebViewRenderProcess needs Android 10", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+        val before = rendererPids()
+        val pool = PhantomWebViewPool(context, mockk<DomainBlocklist>(relaxed = true), PersonaJarStore())
+        pool.initialize()
+        val webView = pool.acquire()
+        // A local page: it starts the renderer without leaving the device.
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            webView.loadDataWithBaseURL("https://fauxx.invalid/", "<p>renderer</p>", "text/html", "utf-8", null)
+        }
+        // The renderers that started for this page; or, if none started, the one the page reused
+        // (a renderer an earlier pool left alive, which is the fault this test is about).
+        var ours: Set<String> = emptySet()
+        withTimeout(15_000) {
+            while (ours.isEmpty()) {
+                val now = rendererPids()
+                ours = (now - before).ifEmpty { if (webViewHasRenderer(webView)) now else emptySet() }
+                if (ours.isEmpty()) delay(200)
+            }
+        }
+        pool.release(webView)
+        pool.destroy()
+
+        var alive = ours
+        withTimeoutOrNull(10_000) {
+            while (alive.isNotEmpty()) {
+                alive = ours intersect rendererPids()
+                if (alive.isNotEmpty()) delay(200)
+            }
+        }
+        assertTrue("renderer processes $alive outlived destroy()", alive.isEmpty())
+    }
+
+    private fun webViewHasRenderer(webView: WebView): Boolean {
+        var has = false
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { has = webView.webViewRenderProcess != null }
+        return has
+    }
+
+    /** PIDs of the WebView renderer processes running on the device. */
+    private fun rendererPids(): Set<String> {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("ps -A -o PID,NAME")
+        val text = ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
+        return text.lineSequence()
+            .filter { it.contains("sandboxed_process") }
+            .mapNotNull { it.trim().split(Regex("\\s+")).firstOrNull() }
+            .toSet()
     }
 
     private data class SettingsSnapshot(

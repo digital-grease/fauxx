@@ -40,6 +40,22 @@ class SerpLinkSelectorTest {
     }
 
     @Test
+    fun `a results page's app-store promotion is never a result, even under a curated domain`() {
+        // The v0.10.0 end-to-end run: DuckDuckGo's "iOS Browser" link, clicked because the corpus
+        // has www.apple.com and a curated host's subdomains count as curated.
+        val hrefs = listOf(
+            "https://apps.apple.com/app/duckduckgo-private-browser/id663592361?platform=iphone&pt=866401&mt=8&ct=serp-atb-serp",
+            "https://play.google.com/store/apps/details?id=com.duckduckgo.mobile.android",
+            "https://www.apple.com/iphone/",
+        )
+        val curatedWithSubdomains = { host: String -> host == "apple.com" || host.endsWith(".apple.com") }
+        repeat(20) { seed ->
+            val picked = select(hrefs, isAllowed = curatedWithSubdomains, random = Random(seed))
+            assertEquals(listOf("https://www.apple.com/iphone/"), picked)
+        }
+    }
+
+    @Test
     fun `engine families match whole host labels not substrings`() {
         // "googleblog.com" contains "google" as a substring but not as a label.
         val hrefs = listOf("https://googleblog.com/post", "https://blog.google/post")

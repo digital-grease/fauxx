@@ -140,6 +140,26 @@ class PhantomWebViewClientTest {
     // --- shouldOverrideUrlLoading ----------------------------------------------
 
     @Test
+    fun `a results page's own navigation off the picker's choice is refused`() {
+        every { blocklist.isBlocked(any()) } returns false
+        val guard = ResultsPageGuard().apply {
+            onResultsPage("https://duckduckgo.com/?q=x")
+            allow("https://www.rei.com/c/boots")
+        }
+        val client = PhantomWebViewClient(blocklist, resultsGuard = guard)
+        val serpView: WebView = mockk(relaxed = true) { every { url } returns "https://duckduckgo.com/?q=x" }
+        fun nav(url: String, redirect: Boolean = false) = request(url).also {
+            every { it.isForMainFrame } returns true
+            every { it.isRedirect } returns redirect
+        }
+
+        assertTrue(client.shouldOverrideUrlLoading(serpView, nav("https://apps.apple.com/app/id663592361")))
+        assertFalse(client.shouldOverrideUrlLoading(serpView, nav("https://www.rei.com/c/boots")))
+        assertFalse(client.shouldOverrideUrlLoading(serpView, nav("https://apps.apple.com/app/id1", redirect = true)))
+    }
+
+
+    @Test
     fun `shouldOverrideUrlLoading returns true for a blocklisted host`() {
         every { blocklist.isBlocked("evil.com") } returns true
         val req = request("https://evil.com/login")

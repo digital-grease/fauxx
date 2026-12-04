@@ -20,4 +20,7 @@ class PairedPeerRepository @Inject constructor(
 
     /** Revoke a peer; returns true if a record was removed (mirror the desktop `unpair`). */
     suspend fun unpair(publicKey: String): Boolean = dao.delete(publicKey) > 0
+
+    /** Forget every paired device (Clear All Data). */
+    suspend fun clear() = dao.deleteAll()
 }

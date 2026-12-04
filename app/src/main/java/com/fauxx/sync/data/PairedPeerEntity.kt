@@ -42,4 +42,8 @@ interface PairedPeerDao {
     /** Revoke a peer (mirror the desktop `unpair`). Returns the number of rows removed. */
     @Query("DELETE FROM paired_peers WHERE publicKey = :publicKey")
     suspend fun delete(publicKey: String): Int
+
+    /** Forget every paired device (Clear All Data). */
+    @Query("DELETE FROM paired_peers")
+    suspend fun deleteAll()
 }

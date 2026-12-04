@@ -66,6 +66,9 @@ class PhantomWebViewClient(
     // #322 item 6: told the host of every allowed request (and whether it is the main frame), so
     // the pool can learn what a site's pages load for DNS noise that mirrors a page load.
     private val onRequestHost: ((host: String, mainFrame: Boolean) -> Unit)? = null,
+    // A search session's results page may navigate only where the result picker chose (v0.10.0
+    // e2e: a DuckDuckGo results page loaded the App Store by itself). Null = no such limit.
+    private val resultsGuard: ResultsPageGuard? = null,
 ) : WebViewClient() {
 
     /**
@@ -212,8 +215,14 @@ class PhantomWebViewClient(
         // page had loaded fine. Refusing the navigation leaves the page in place, like Chrome
         // does when the app is not installed.
         val refuse = !request.url.isWebScheme() || request.url.host.let { it == null || blocklist.isBlocked(it) }
-        if (!refuse) return false
-        Timber.d("Refused navigation (scheme=${request.url.scheme})")
+        val offResults = !refuse && resultsGuard?.refuses(
+            currentUrl = runCatching { view.url }.getOrNull(),
+            target = request.url,
+            isMainFrame = request.isForMainFrame,
+            isRedirect = runCatching { request.isRedirect }.getOrDefault(false),
+        ) == true
+        if (!refuse && !offResults) return false
+        Timber.d(if (offResults) "Refused navigation off the results page" else "Refused navigation (scheme=${request.url.scheme})")
         // A refused SERVER redirect of the main frame means the page itself never loads. WebView
         // reports nothing for it (ERR_ABORTED is never passed on), so say so here.
         mainFrame?.let { tracker ->

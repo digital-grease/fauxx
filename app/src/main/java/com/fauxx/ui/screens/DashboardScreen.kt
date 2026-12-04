@@ -39,6 +39,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +63,10 @@ import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import android.app.Activity
+import android.content.Context
+import androidx.activity.compose.LocalActivity
+import androidx.core.app.NotificationManagerCompat
 import com.fauxx.R
 import com.fauxx.ui.components.ScreenHeader
 import com.fauxx.data.model.IntensityLevel
@@ -101,8 +106,23 @@ fun DashboardScreen(
     // warning's button follows a user who enabled or disabled Play meanwhile (#332).
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStoreState() }
 
-    // POST_NOTIFICATIONS permission (Android 13+)
-    var notificationDenied by remember { mutableStateOf(false) }
+    // Notifications (POST_NOTIFICATIONS on Android 13+, or turned off for the app on any
+    // version). Read from the system, and again on every return to the screen, so the notice
+    // below follows a change made in the system settings.
+    val activity = LocalActivity.current
+    val notificationAsked by viewModel.notificationPermissionAsked.collectAsState()
+    var notificationsEnabled by remember { mutableStateOf(notificationsEnabled(context)) }
+    var notificationPermissionGranted by remember { mutableStateOf(notificationPermissionGranted(context)) }
+    var canAskNotificationsAgain by remember { mutableStateOf(canAskNotificationPermission(activity)) }
+    val refreshNotificationState = {
+        notificationsEnabled = notificationsEnabled(context)
+        notificationPermissionGranted = notificationPermissionGranted(context)
+        canAskNotificationsAgain = canAskNotificationPermission(activity)
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        refreshNotificationState()
+        onPauseOrDispose { }
+    }
 
     // Battery-optimization exemption state. Recomputed on every recomposition so that
     // returning from the system settings screen refreshes the warning card.
@@ -123,13 +143,33 @@ fun DashboardScreen(
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        notificationDenied = !granted
+    ) { _ ->
+        refreshNotificationState()
         // Proceed with engine activation regardless — service works without notification
         viewModel.toggleEngine(true)
         // After notification flow, prompt for battery-optimization exemption if needed.
         if (powerManager?.isIgnoringBatteryOptimizations(context.packageName) == false) {
             showBatteryExplainer = true
+        }
+    }
+
+    // Asking for notifications on their own, not as part of switching the engine on.
+    val notificationOnlyLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> refreshNotificationState() }
+
+    val notificationPrompt = notificationPrompt(
+        engineEnabled = uiState.engineEnabled,
+        notificationsEnabled = notificationsEnabled,
+        permissionGranted = notificationPermissionGranted,
+        askedBefore = notificationAsked,
+        canAskAgain = canAskNotificationsAgain,
+    )
+    // Someone who switched the engine on in a version that never asked: ask once, on its own.
+    LaunchedEffect(notificationPrompt) {
+        if (notificationPrompt == NotificationPrompt.ASK && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            viewModel.markNotificationPermissionAsked()
+            notificationOnlyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -178,17 +218,16 @@ fun DashboardScreen(
     ) {
         ScreenHeader(title = stringResource(R.string.dashboard_title), large = true)
 
-        // Notification permission warning
-        if (notificationDenied) {
-            WarningCard(
-                text = stringResource(R.string.dashboard_warning_notification_denied),
-                actionLabel = stringResource(R.string.dashboard_warning_action_open_settings),
-                onAction = {
-                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.fromParts("package", context.packageName, null)
+        // Notifications off while the engine is on: the resume prompts cannot reach the user.
+        if (notificationPrompt == NotificationPrompt.NOTICE_ASK || notificationPrompt == NotificationPrompt.NOTICE_SETTINGS) {
+            NotificationsOffCard(
+                canAsk = notificationPrompt == NotificationPrompt.NOTICE_ASK,
+                onAsk = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationOnlyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
-                    runCatching { context.startActivity(intent) }
-                }
+                },
+                onOpenSettings = { openNotificationSettings(context) }
             )
         }
 
@@ -311,6 +350,7 @@ fun DashboardScreen(
                         context, Manifest.permission.POST_NOTIFICATIONS
                     ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                     if (!hasPermission) {
+                        viewModel.markNotificationPermissionAsked()
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         return@ProtectionCard
                     }
@@ -835,6 +875,50 @@ private fun DriftCard(
             }
         }
     }
+}
+
+/** Test tag of the notifications-off notice. */
+internal const val NOTIFICATIONS_OFF_TAG = "notifications_off_notice"
+
+/**
+ * Notifications are off while the engine is on, so Fauxx cannot show its status or ask to
+ * resume after a restart. The button asks for the permission when Android will still show
+ * the dialog ([canAsk]), and opens the app's notification settings otherwise.
+ */
+@Composable
+internal fun NotificationsOffCard(canAsk: Boolean, onAsk: () -> Unit, onOpenSettings: () -> Unit) {
+    Box(Modifier.testTag(NOTIFICATIONS_OFF_TAG)) {
+        WarningCard(
+            text = stringResource(R.string.dashboard_notifications_off),
+            actionLabel = stringResource(
+                if (canAsk) R.string.dashboard_notifications_turn_on else R.string.dashboard_warning_action_open_settings
+            ),
+            onAction = if (canAsk) onAsk else onOpenSettings
+        )
+    }
+}
+
+private fun notificationsEnabled(context: Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+private fun notificationPermissionGranted(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
+/** Whether Android would still show the permission dialog (it stops after a second denial). */
+private fun canAskNotificationPermission(activity: Activity?): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+
+/** The app's notification settings, or its app-info page if a device has no such screen. */
+private fun openNotificationSettings(context: Context) {
+    val notifications = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    val appInfo = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        .setData(Uri.fromParts("package", context.packageName, null))
+    runCatching { context.startActivity(notifications) }
+        .recoverCatching { context.startActivity(appInfo) }
 }
 
 @Composable

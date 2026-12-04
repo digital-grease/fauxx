@@ -233,6 +233,7 @@ fun SyncScreen(
         item { HorizontalDivider() }
         item {
             ManualPeerAddressSection(
+                stored = state.manualPeer,
                 onSet = { viewModel.setManualPeerAddress(it) },
                 onClear = { viewModel.setManualPeerAddress("") }
             )
@@ -251,8 +252,8 @@ fun SyncScreen(
 }
 
 @Composable
-private fun ManualPeerAddressSection(onSet: (String) -> Unit, onClear: () -> Unit) {
-    var manualIp by remember { mutableStateOf("") }
+private fun ManualPeerAddressSection(stored: String?, onSet: (String) -> Unit, onClear: () -> Unit) {
+    var manualIp by remember(stored) { mutableStateOf(stored.orEmpty()) }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)

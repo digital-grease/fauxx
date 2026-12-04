@@ -11,22 +11,16 @@ import kotlinx.coroutines.flow.flowOn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fauxx.BuildConfig
-import com.fauxx.data.db.ActionLogDao
+import com.fauxx.data.DataReset
 import com.fauxx.data.model.IntensityLevel
 import com.fauxx.data.model.BatteryThresholdType
 import com.fauxx.data.model.MIN_ACTIVE_SEARCH_ENGINES
-import com.fauxx.data.querybank.MarkovQueryGenerator
 import com.fauxx.engine.modules.SEARCH_ENGINE_IDS
 import com.fauxx.engine.PoisonProfileRepository
-import com.fauxx.engine.scheduling.CircadianObserver
 import com.fauxx.locale.LocaleManager
 import com.fauxx.locale.SupportedLocale
 import com.fauxx.logging.EncryptedFileTree
 import com.fauxx.logging.LogScrubber
-import com.fauxx.targeting.TargetingEngine
-import com.fauxx.targeting.layer1.DemographicProfileDao
-import com.fauxx.targeting.layer2.PlatformProfileDao
-import com.fauxx.targeting.layer3.PersonaHistoryDao
 import com.fauxx.ui.theme.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,18 +108,9 @@ enum class DohSaveResult {
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val profileRepo: PoisonProfileRepository,
-    private val actionLogDao: ActionLogDao,
-    private val demographicDao: DemographicProfileDao,
-    private val platformDao: PlatformProfileDao,
-    private val personaHistoryDao: PersonaHistoryDao,
-    private val profileSnapshotDao: com.fauxx.targeting.layer2.ProfileSnapshotDao,
-    private val targetingEngine: TargetingEngine,
     private val encryptedFileTree: EncryptedFileTree,
     private val localeManager: LocaleManager,
-    private val markovGenerator: MarkovQueryGenerator,
-    private val circadianObserver: CircadianObserver,
-    private val crawlHealth: com.fauxx.data.crawllist.UrlHealthTracker,
-    private val customPool: com.fauxx.data.custompool.CustomPoolRepository,
+    private val dataReset: DataReset,
     private val webViewCapabilities: WebViewCapabilities = WebViewCapabilities.SYSTEM,
 ) : ViewModel() {
 
@@ -317,34 +302,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { localeManager.setUserOverride(locale) }
     }
 
-    /** Delete all locally-stored data and reset settings to defaults. */
+    /**
+     * Clear All Data: stop the engine, delete every locally stored record, forget the paired
+     * devices and the device key, and reset the settings ([DataReset]). It runs in an
+     * application-scoped job, so closing the screen does not cancel it.
+     */
     fun resetToDefaults() {
-        viewModelScope.launch {
-            actionLogDao.deleteOlderThan(Long.MAX_VALUE)
-            demographicDao.delete()
-            platformDao.deleteAll()
-            // Imported broker ad-interest history, including any clean "control" account (#172),
-            // must not survive an explicit "delete all data" (privacy contract — audit fix).
-            profileSnapshotDao.deleteAll()
-            personaHistoryDao.deleteAll()
-            // The user's own searches and sites (#328) are personal data too.
-            customPool.clearAll()
-            // Wipe the learned daily-rhythm histogram, in memory and on disk, so the
-            // behavioral profile doesn't survive a "delete all data" (E10 #177).
-            circadianObserver.clear()
-            // Forget which crawl pages kept failing (#353): a record of visits, however impersonal.
-            crawlHealth.clear()
-            // Clear the recoverable trail too: the encrypted log files (up to 48h of
-            // query/persona text) and the Markov model trained from custom interests.
-            // Without these, "delete all data" leaves a recoverable activity trail.
-            encryptedFileTree.clearLogs()
-            markovGenerator.clearAllState()
-            targetingEngine.setLayer1Enabled(false)
-            targetingEngine.setLayer2Enabled(false)
-            targetingEngine.setLayer3Enabled(false)
-            profileRepo.saveProfile(com.fauxx.data.model.PoisonProfile())
-            _uiState.value = SettingsUiState()
-        }
+        dataReset.resetAll()
+        _uiState.value = SettingsUiState()
     }
 
     /**

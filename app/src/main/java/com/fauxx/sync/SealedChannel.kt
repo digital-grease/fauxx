@@ -17,13 +17,30 @@ import javax.inject.Singleton
  *
  * The device identity is loaded lazily from the Tink-wrapped keystore on first use (off the main
  * thread by callers). If the keystore is unavailable, access throws (fail closed; never an
- * in-memory identity).
+ * in-memory identity). [resetIdentity] replaces it with a new one (Clear All Data).
  */
 @Singleton
 class SealedChannel @Inject constructor(
     private val deviceKeyStore: DeviceKeyStore
 ) {
-    private val identity: DeviceIdentity by lazy { deviceKeyStore.loadOrCreate() }
+    @Volatile
+    private var loaded: DeviceIdentity? = null
+
+    private val identity: DeviceIdentity
+        get() = loaded ?: synchronized(this) {
+            loaded ?: deviceKeyStore.loadOrCreate().also { loaded = it }
+        }
+
+    /**
+     * Delete this device's identity and forget the loaded copy, so the next use creates a new
+     * one: a new public key and fingerprint, which no paired device knows. Off the main thread.
+     */
+    fun resetIdentity() {
+        synchronized(this) {
+            deviceKeyStore.delete()
+            loaded = null
+        }
+    }
 
     /** This device's public key (safe to share). */
     val publicKey: ByteArray get() = identity.publicKey

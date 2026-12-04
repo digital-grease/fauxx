@@ -1,7 +1,6 @@
 package com.fauxx.service
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -14,6 +13,9 @@ import android.os.IBinder
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import com.fauxx.R
+import com.fauxx.sync.SyncResume
+import com.fauxx.sync.SyncSettings
+import com.fauxx.locale.AppLocale
 import com.fauxx.sync.SealedChannel
 import com.fauxx.sync.data.PairedPeerRepository
 import com.fauxx.sync.discovery.MulticastLockHolder
@@ -61,6 +63,8 @@ class SyncForegroundService : Service() {
     @Inject lateinit var tcpClient: TcpClient
     @Inject lateinit var pairedPeerRepository: PairedPeerRepository
     @Inject lateinit var personaRotationLayer: PersonaRotationLayer
+    @Inject lateinit var syncSettings: SyncSettings
+    @Inject lateinit var syncResume: SyncResume
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var started = false
@@ -75,11 +79,18 @@ class SyncForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
+        NotificationChannels.ensure(this, SYNC_CHANNEL_ID)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            // Stopped by the user (the screen's switch, the notification's Stop, Clear All Data):
+            // the app must not start it again when it next opens. Its own scope dies with the
+            // service, so the write gets one that outlives it.
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching { syncSettings.setEnabled(false) }
+                    .onFailure { Timber.w(it, "LAN sync: could not store that it was stopped") }
+            }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -132,6 +143,8 @@ class SyncForegroundService : Service() {
     }
 
     private fun startSession() {
+        // The manual peer address (#213) is stored now; a fresh process needs it back.
+        scope.launch { runCatching { syncResume.restoreManualPeer() } }
         multicastLock.acquire()
         runCatching { connectivityManager.registerDefaultNetworkCallback(networkCallback) }
         scope.launch {
@@ -206,28 +219,7 @@ class SyncForegroundService : Service() {
             Intent(this, SyncForegroundService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Fauxx LAN sync")
-            .setContentText("Discoverable for decoy persona sync on this network")
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setOngoing(true)
-            .setContentIntent(contentPi)
-            .addAction(0, "Stop", stopPi)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .build()
-    }
-
-    private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "LAN sync",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "Active while syncing decoy personas with paired devices on your local network"
-            setShowBadge(false)
-        }
-        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-            .createNotificationChannel(channel)
+        return syncNotification(this, contentPi, stopPi)
     }
 
     private fun parseAddress(hostPort: String): InetSocketAddress? {
@@ -243,7 +235,6 @@ class SyncForegroundService : Service() {
     }
 
     companion object {
-        const val CHANNEL_ID = "fauxx_sync"
         const val NOTIFICATION_ID = 2
         const val ACTION_STOP = "com.fauxx.sync.action.STOP"
 
@@ -273,4 +264,21 @@ class SyncForegroundService : Service() {
             )
         }
     }
+}
+
+/**
+ * The LAN sync foreground notification, in the app's language, which the service's own
+ * context does not have below Android 13.
+ */
+internal fun syncNotification(context: Context, contentIntent: PendingIntent?, stopIntent: PendingIntent): Notification {
+    val text = AppLocale.localizedContext(context)
+    return NotificationCompat.Builder(context, SYNC_CHANNEL_ID)
+        .setContentTitle(text.getString(R.string.sync_notification_title))
+        .setContentText(text.getString(R.string.sync_notification_text))
+        .setSmallIcon(R.mipmap.ic_launcher)
+        .setOngoing(true)
+        .setContentIntent(contentIntent)
+        .addAction(0, text.getString(R.string.notification_action_stop), stopIntent)
+        .setCategory(NotificationCompat.CATEGORY_SERVICE)
+        .build()
 }

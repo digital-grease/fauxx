@@ -53,6 +53,7 @@ import com.fauxx.data.model.PageRendering
 import com.fauxx.data.model.DnsMode
 import com.fauxx.BuildConfig
 import com.fauxx.R
+import com.fauxx.engine.scheduling.AllowedHours
 import com.fauxx.ui.components.ScreenHeader
 import com.fauxx.data.model.IntensityLevel
 import com.fauxx.data.model.BatteryThresholdType
@@ -472,7 +473,11 @@ fun SettingsScreen(
         SettingsCard {
             Text(stringResource(R.string.settings_active_hours_title), style = MaterialTheme.typography.titleSmall)
             Text(
-                "${uiState.allowedHoursStart}:00 – ${uiState.allowedHoursEnd}:00",
+                activeHoursLabel(
+                    uiState.allowedHoursStart,
+                    uiState.allowedHoursEnd,
+                    stringResource(R.string.settings_active_hours_all_day)
+                ),
                 color = MaterialTheme.colorScheme.primary,
                 fontFamily = FontFamily.Monospace
             )
@@ -697,6 +702,13 @@ fun SettingsScreen(
         )
     }
 }
+
+/**
+ * The active-hours range, or [allDay] for a window that never closes: start equal to end, or
+ * 0-24. A start equal to end read "23:00 – 23:00", which looks like an empty window.
+ */
+internal fun activeHoursLabel(start: Int, end: Int, allDay: String): String =
+    if (AllowedHours.isAllDay(start, end)) allDay else "$start:00 – $end:00"
 
 @Composable
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {

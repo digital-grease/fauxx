@@ -26,6 +26,25 @@
     <string name="notification_initializing">Инициализация…</string>
     <string name="notification_action_open">Открыть</string>
     <string name="notification_action_stop">Остановить</string>
+    <string name="notification_paused_wifi">Пауза — ожидание подходящей сети</string>
+    <string name="notification_paused_metered_wifi">Пауза — это лимитное Wi-Fi-подключение</string>
+    <string name="notification_paused_network_blocked">Пауза: Android ограничивает фоновую сеть Fauxx</string>
+    <string name="notification_paused_battery_saver">Пауза — включён режим энергосбережения</string>
+    <string name="notification_paused_quiet_hours">Пауза — вне активных часов</string>
+    <string name="sync_notification_channel_name">Синхронизация по LAN</string>
+    <string name="sync_notification_channel_desc">Активно во время синхронизации подставных личностей с сопряжёнными устройствами в вашей локальной сети</string>
+    <string name="sync_notification_title">Синхронизация Fauxx по LAN</string>
+    <string name="sync_notification_text">Устройство видно в этой сети для синхронизации подставных личностей</string>
+    <string name="resume_channel_name">Возобновление защиты</string>
+    <string name="resume_channel_desc">Предлагает возобновить работу Fauxx после паузы или перезагрузки</string>
+    <string name="resume_notification_text">Нажмите, чтобы возобновить защиту</string>
+    <string name="resume_notification_action_start">Запустить</string>
+    <string name="quiet_hours_channel_name">Уведомления вне активных часов</string>
+    <string name="quiet_hours_channel_desc">Объясняет, почему Fauxx на паузе, если вы запустили его вне активных часов</string>
+    <string name="quiet_hours_notice">Запущено. Пауза до начала активных часов в %1$s.</string>
+    <string name="metered_wifi_channel_name">Уведомления о лимитной сети</string>
+    <string name="metered_wifi_channel_desc">Объясняет, почему Fauxx на паузе в лимитной сети Wi-Fi</string>
+    <string name="metered_wifi_notice">Пауза: это лимитное Wi-Fi-подключение, поэтому Fauxx считает его мобильным трафиком. Нажмите, чтобы выбрать уровень мобильных данных, если хотите, чтобы он работал здесь.</string>
 
     <!-- Common actions -->
 
@@ -152,8 +171,9 @@
     <string name="settings_charging_intensity_description">Действует, когда телефон заряжается и подключён к безлимитной сети Wi-Fi. Мобильные данные и лимитные сети Wi-Fi сохраняют собственную настройку, а активные часы, режим энергосбережения и пороги заряда по-прежнему действуют.</string>
     <string name="settings_charging_intensity_not_higher">Не выше интенсивности по Wi-Fi, поэтому зарядка ничего не меняет.</string>
     <string name="settings_active_hours_title">Активные часы</string>
+    <string name="settings_active_hours_all_day">Весь день</string>
     <string name="settings_clear_dialog_title">Удалить все данные?</string>
-    <string name="settings_clear_dialog_body">Это навсегда удалит:\n• Все журналы действий\n• Твой демографический профиль\n• Кэш профилей рекламных платформ\n• Историю генерации персон\n\nВсе настройки будут сброшены. Движок остановится. После перезапуска приманки будут строиться только вокруг синтетической персоны, без данных о тебе.\n\nЭто действие нельзя отменить.</string>
+    <string name="settings_clear_dialog_body">Это навсегда удалит:\n• Все журналы действий\n• Твой демографический профиль и импортированные рекламные профили\n• Твои собственные запросы и сайты\n• Историю персон и персоны, полученные с сопряжённых устройств\n• Сопряжённые устройства и ключ синхронизации этого устройства (для синхронизации их придётся сопрячь заново)\n\nВсе настройки будут сброшены, а движок и синхронизация по LAN остановятся. После перезапуска приманки будут строиться только вокруг синтетической персоны, без данных о тебе.\n\nЭто действие нельзя отменить.</string>
     <string name="settings_clear_dialog_confirm">Удалить все</string>
 
     <!-- Dashboard screen -->
@@ -163,7 +183,7 @@
 
     <!-- Targeting screen -->
     <string name="targeting_title">ДВИЖОК ТАРГЕТИНГА</string>
-    <string name="targeting_layer1_name">Layer 1 — Самоотчёт</string>
+    <string name="targeting_layer1_name">Слой 1 — Самоотчёт</string>
     <!-- LLM-DRAFTED 2026-05-24, PENDING NATIVE-SPEAKER REVIEW (post-#52 import retreat) -->
     <string name="targeting_layer2_name">Слой 2 — Импорт рекламного профиля</string>
     <string name="targeting_layer2_description">Импортирует существующий рекламный профиль из Google Takeout / Facebook DYI</string>
@@ -200,7 +220,7 @@
     <string name="targeting_import_mute_button">Не напоминать</string>
 
     <!-- Legacy PR #30 keys (orphan post-#52; absorbed by lint baseline). -->
-    <string name="targeting_layer3_name">Layer 3 — Смена персон</string>
+    <string name="targeting_layer3_name">Слой 3 — Смена персон</string>
     <string name="targeting_custom_interests_title">Свои интересы</string>
     <string name="targeting_clear_dialog_title">Удалить профиль?</string>
     <string name="targeting_clear_dialog_body">Это удалит твой демографический профиль, все данные платформ и историю персон. После этого приманки будут строиться только вокруг синтетической персоны, без данных о тебе.</string>
@@ -225,6 +245,10 @@
     <string name="log_detail_type">Тип</string>
     <string name="log_detail_category">Категория</string>
     <string name="log_detail_detail">Детали</string>
+    <string name="log_location_route">%1$s, окрестности города %2$s</string>
+    <string name="log_location_mode_walking">Пешком</string>
+    <string name="log_location_mode_driving">На машине</string>
+    <string name="log_location_mode_stationary">На месте</string>
     <string name="log_detail_time">Время</string>
     <string name="log_detail_status">Статус</string>
     <string name="log_export_chooser_title">Экспорт журнала</string>
@@ -352,7 +376,7 @@
     <string name="faq_q1_question">Почему Fauxx иногда останавливается и показывает уведомление «Нажми, чтобы возобновить защиту»?</string>
     <string name="faq_q1_answer">Fauxx добровольно ставит движок на паузу, когда срабатывает одно из настроенных ограничений:\n\n• Тихие часы: если задано окно активных часов (по умолчанию 7:00–23:00), Fauxx останавливается в конце окна и публикует уведомление в один клик, запланированное на ближайшее время старта.\n• Сеть: если интенсивность на мобильных данных в Настройках установлена в «Выкл.» и Wi-Fi пропал более чем на 30 минут при включённом экране, Fauxx освобождает слот foreground-сервиса, а не работает вхолостую.\n• Порог батареи: если заряд ниже настроенного порога и устройство не заряжается, Fauxx стоит на паузе до изменения ситуации.\n\nКасание уведомления открывает Fauxx и перезапускает защиту. Ничего не теряется — настройки, профиль, персона и журнал действий сохраняются между паузами.\n\nЕсли движок останавливается вне этих ограничений, открой issue из Настроек («Открыть issue на GitHub») — это баг, а не штатное поведение.</string>
     <string name="faq_webview_question">Почему на главном экране написано, что сайты могут понять, что трафик идёт от Fauxx?</string>
-    <string name="faq_webview_answer">WebView в Android добавляет к своим запросам заголовок X-Requested-With с названием приложения, поэтому любой сайт, который посещает Fauxx, может увидеть com.fauxx.full и отбросить этот трафик. Fauxx очищает этот заголовок, но только если установленный WebView поддерживает две функции: MULTI_PROFILE и CUSTOM_REQUEST_HEADERS. Очистить не значит удалить: пустой X-Requested-With всё равно отправляется, а Chrome его никогда не отправляет, поэтому сайты всё ещё могут понять, что трафик идёт из WebView какого-то приложения, но не то, что это Fauxx. В предупреждении указаны ваш WebView, его версия и отсутствующие функции.\n\nВ каком WebView они есть: в WebView 151 есть обе, в WebView 113 нет ни одной. Первая промежуточная версия с ними неизвестна, поэтому обновление может убрать предупреждение, а может и нет.\n\n• С Google Play: обновите Android System WebView там (на Android 8 и 9 роль WebView обычно выполняет Chrome, поэтому обновите Chrome). Кнопка в предупреждении открывает его страницу в Play. Если он уже обновлён, установка его бета- или dev-версии из Play и выбор её в разделе «Для разработчиков» > «Сервис WebView» может дать эти функции раньше, но это не гарантировано.\n• WebView от Google без Play Маркета (microG или отключённый Play): он обновляется через Google Play, поэтому его может обновить совместимый с Play магазин, например Aurora Store.\n• Другие WebView (телефоны без сервисов Google, кастомные прошивки), например com.android.webview или собственная сборка прошивки: они обычно обновляются вместе с системой или прошивкой либо из того источника, откуда были установлены, например из магазина прошивки или репозитория F-Droid. Некоторые прошивки позволяют выбрать другой WebView в разделе «Для разработчиков» > «Сервис WebView».\n\nДля любого WebView, кроме WebView из Google Play, кнопка в предупреждении открывает сведения о приложении WebView, чтобы вы увидели его версию.\n\nFauxx в любом случае продолжает создавать активность: предупреждение касается того, насколько легко сайтам её распознать. Для своего DNS нужна другая функция, PROXY_OVERRIDE. Она есть и в WebView 113, и в 151, а в Настройках указано, когда её нет в вашем.</string>
+    <string name="faq_webview_answer">WebView в Android добавляет к своим запросам заголовок X-Requested-With с названием приложения, поэтому любой сайт, который посещает Fauxx, может увидеть com.fauxx.full и отбросить этот трафик. Fauxx очищает этот заголовок, но только если установленный WebView поддерживает две функции: MULTI_PROFILE и CUSTOM_REQUEST_HEADERS. Очистить не значит удалить: пустой X-Requested-With всё равно отправляется, а Chrome его никогда не отправляет, поэтому сайты всё ещё могут понять, что трафик идёт из WebView какого-то приложения, но не то, что это Fauxx. Есть исключение: предварительный запрос CORS, запрос OPTIONS, который WebView отправляет перед некоторыми запросами страницы к другим сайтам. WebView формирует его без очищенного заголовка и добавляет имя пакета, поэтому сайт, получивший такой запрос, по-прежнему видит com.fauxx.full. В текущих версиях WebView никакая настройка, доступная приложению, этого не меняет (задача Chromium 422368112). В предупреждении указаны ваш WebView, его версия и отсутствующие функции.\n\nВ каком WebView они есть: в WebView 151 есть обе, в WebView 113 нет ни одной. Первая промежуточная версия с ними неизвестна, поэтому обновление может убрать предупреждение, а может и нет.\n\n• С Google Play: обновите Android System WebView там (на Android 8 и 9 роль WebView обычно выполняет Chrome, поэтому обновите Chrome). Кнопка в предупреждении открывает его страницу в Play. Если он уже обновлён, установка его бета- или dev-версии из Play и выбор её в разделе «Для разработчиков» > «Сервис WebView» может дать эти функции раньше, но это не гарантировано.\n• WebView от Google без Play Маркета (microG или отключённый Play): он обновляется через Google Play, поэтому его может обновить совместимый с Play магазин, например Aurora Store.\n• Другие WebView (телефоны без сервисов Google, кастомные прошивки), например com.android.webview или собственная сборка прошивки: они обычно обновляются вместе с системой или прошивкой либо из того источника, откуда были установлены, например из магазина прошивки или репозитория F-Droid. Некоторые прошивки позволяют выбрать другой WebView в разделе «Для разработчиков» > «Сервис WebView».\n\nДля любого WebView, кроме WebView из Google Play, кнопка в предупреждении открывает сведения о приложении WebView, чтобы вы увидели его версию.\n\nFauxx в любом случае продолжает создавать активность: предупреждение касается того, насколько легко сайтам её распознать. Для своего DNS нужна другая функция, PROXY_OVERRIDE. Она есть и в WebView 113, и в 151, а в Настройках указано, когда её нет в вашем.</string>
     <string name="faq_q6_question">Почему Fauxx делает меньше или ничего, когда экран выключен?</string>
     <string name="faq_q6_answer">Android экономит батарею, усыпляя телефон при выключенном экране, и Fauxx приходится с этим считаться:\n\n• Doze: через некоторое время с выключенным экраном Android сдерживает фоновую работу и лишь изредка даёт приложениям поработать. Fauxx будит телефон для каждого действия, но в глубоком Doze Android ограничивает, как часто приложение может это делать, поэтому действия могут идти реже обычного.\n• Оптимизация батареи: пока Android оптимизирует Fauxx, он может сильнее сдерживать приложение. Разреши неограниченное фоновое использование, когда главный экран попросит.\n• Ограничения производителей: Samsung, Xiaomi, Huawei, OnePlus и другие усыпляют приложения поверх Android. На Samsung выбери для Fauxx режим батареи «Без ограничений» и добавь его в «Приложения, которые никогда не переходят в спящий режим» (в новых версиях «Приложения, которые никогда не переходят в автоматический спящий режим») в Настройки > Батарея > Ограничения фонового использования. Если Samsung потом предложит усыпить Fauxx, откажись, чтобы он продолжал работать. На dontkillmyapp.com есть шаги для каждого бренда.\n• Твой дневной ритм: Fauxx узнаёт, в какие часы ты обычно пользуешься телефоном, и переносит туда больше активности, от половины до полутора обычных темпов, чтобы шум был похож на человека.\n• День как у человека: Fauxx просматривает сайты сеансами с перерывами между ними, а если активные часы ограничены, его день начинается через некоторое время после их начала и заканчивается за некоторое время до их конца, каждый день в другое время: сначала постепенно набирает темп, а под конец затихает. Одни дни насыщеннее других. Поэтому он может молчать час и больше и всё равно держать свой средний темп за неделю. На высокой и максимальной интенсивности перерывы редки, а на максимальной темп весь день один и тот же.\n• Активные часы: вне окна активных часов из Настроек Fauxx делает паузу намеренно.\n\nРабота ночью расходует батарею: каждое действие будит телефон, а на высокой интенсивности это может быть пара сотен раз в час. Низкая или средняя интенсивность или активные часы, заканчивающиеся перед сном, снижают расход.\n\nЖурнал отладки (Настройки > Экспорт журналов отладки) записывает каждую паузу с причиной и тем, был ли телефон в Doze.</string>
     <string name="faq_q4_question">Что означает «Синтетическая активность» на Панели?</string>
@@ -371,7 +395,7 @@
     <string name="module_ad_description">Загружает страницы с большим количеством рекламы и посещает панели рекламных настроек</string>
     <string name="module_location_description">Подаёт синтетические GPS-маршруты через MockLocationProvider</string>
     <string name="module_location_setup_hint">Требует включённые «Для разработчиков» и выбор Fauxx в качестве приложения для имитации местоположения</string>
-    <string name="module_appsignal_name">App Signals</string>
+    <string name="module_appsignal_name">Сигналы приложений</string>
     <string name="module_appsignal_description">Открывает страницы магазина приложений для приложений вне твоего профиля, чтобы сработали attribution-пиксели</string>
     <string name="module_location_setup_dialog_title">Ещё один шаг</string>
     <string name="module_location_setup_dialog_body">Android требует, чтобы ты назначил Fauxx приложением для имитации местоположения:\n\n1. Включи «Для разработчиков», если ещё не: Настройки → О телефоне → нажми «Номер сборки» 7 раз.\n\n2. Открой «Для разработчиков» → «Выбрать приложение для имитации местоположения» и выбери Fauxx.\n\nБез этого шага имитация местоположения молча ничего не делает.</string>
@@ -520,8 +544,8 @@
     <string name="sync_status_removed">Удалено: %1$s</string>
     <string name="sync_status_no_peers">Нет сопряжённых узлов для отправки.</string>
     <string name="sync_status_no_persona">Пока нет локальной личности для отправки.</string>
-    <string name="sync_status_push_result">Отправлено на %1$d из %2$d узл.</string>
-    <string name="sync_status_push_result_failures">Отправлено на %1$d из %2$d узл.; нет маршрута к %3$s</string>
+    <string name="sync_status_push_result">Отправлено на %1$d из %2$d узл. Доставка не подтверждается: проверьте на другом устройстве.</string>
+    <string name="sync_status_push_result_failures">Отправлено на %1$d из %2$d узл.; нет маршрута к %3$s. Доставка не подтверждается: проверьте на другом устройстве.</string>
     <string name="sync_status_imported">Импортирована подставная личность %1$s (%2$s)</string>
     <string name="settings_version_info">Fauxx v%1$s (сборка %2$d)</string>
     <string name="targeting_layer1_description">Усиливает шум, уводя его от заявленных тобой демографических данных</string>
@@ -534,7 +558,7 @@
     <string name="targeting_layer3_action_rotate_hint">Переключает все каналы на новую персону одновременно. Автоматическая ротация происходит постепенно, чтобы избежать заметной точки смены, поэтому используйте это редко.</string>
     <string name="targeting_adversarial_name">Состязательное распределение (эксперимент)</string>
     <string name="targeting_adversarial_description">Направляет шум туда, где он сильнее всего меняет профиль, выводимый брокером, в пределах бюджета правдоподобия</string>
-    <string name="targeting_adversarial_status">Требуется включённый Layer 1 или Layer 2</string>
+    <string name="targeting_adversarial_status">Требуется включённый слой 1 или слой 2</string>
     <string name="targeting_import_as_control_label">Импортировать как контрольный профиль (A/B)</string>
     <string name="targeting_import_as_control_description">Сохранить следующий импорт как чистую контрольную учётную запись, которую вы никогда не отравляете, чтобы на панели было видно, насколько ваш отравленный профиль отдалился от неё.</string>
     <string name="targeting_clear_profile_button">Очистить мой профиль</string>
@@ -554,7 +578,8 @@
     <string name="targeting_custom_interest_unmapped">%s (не сопоставлено)</string>
     <string name="targeting_scrape_dialog_title">Слою 2 не удалось прочитать твои рекламные профили</string>
     <string name="targeting_scrape_dialog_body">Adversarial Scraper пытается прочитать, что Google и Facebook думают о тебе, и затем уводит шум от этих интересов. Он только что получил пустой список — обычно это значит, что у скрапера нет активной сессии для этих сайтов.\n\nВнимание: у скрапера Fauxx своя сессия браузера, отдельная от Chrome/Brave/Firefox, где ты, возможно, уже вошёл — Android не позволяет приложениям делиться куки авторизации друг с другом. И Google/Facebook не позволяют входить из встроенного браузера, так что кнопка «войти здесь» невозможна.\n\nСлой 2 переделывается, чтобы импортировать твой рекламный профиль напрямую (через Google Takeout или браузерный bookmarklet), и тогда живая сессия вообще не нужна. Тем временем Слои 1 и 3 продолжают работать без скрапинга.</string>
-    <string name="dashboard_warning_notification_denied">Разрешение на уведомления не дано — индикатор фоновой активности скрыт. Дай разрешение на уведомления в Настройках, чтобы видеть статусное уведомление.</string>
+    <string name="dashboard_notifications_off">Уведомления отключены, поэтому Fauxx не может показывать свой статус и предлагать возобновить работу после перезагрузки.</string>
+    <string name="dashboard_notifications_turn_on">Включить</string>
     <string name="dashboard_warning_action_open_settings">Открыть настройки</string>
     <string name="dashboard_warning_battery_optimized">Оптимизация батареи Android ограничивает Fauxx. Когда экран выключен, Android может сильно растягивать паузы между его действиями. Разреши неограниченное фоновое использование, чтобы движок работал по графику.</string>
     <string name="dashboard_warning_action_allow">Разрешить</string>
@@ -599,6 +624,7 @@
     <string name="log_export_option_share_description">Отправить на почту, в Slack или другое приложение</string>
     <string name="log_export_option_save">Сохранить на устройство</string>
     <string name="log_export_option_save_description">Сохраняет в папку «Загрузки»</string>
+    <string name="log_export_option_save_description_picker">Выберите, куда сохранить</string>
     <string name="log_export_option_copy">Копировать в буфер</string>
     <string name="log_export_option_copy_description">Скопировать весь текст лога</string>
     <string name="log_export_toast_crash_report_ready">Отчёт о сбое готов — проверь и отправь</string>
@@ -607,7 +633,7 @@
     <string name="log_export_toast_no_browser_issue_tracker">Не найден браузер для открытия issue tracker</string>
     <string name="log_export_share_text">Fauxx %s — см. прикреплённый файл.</string>
     <string name="log_export_toast_no_sharing_app">Не найдено приложение для отправки</string>
-    <string name="log_export_toast_save_requires_android_10">Сохранение в «Загрузки» требует Android 10+</string>
+    <string name="log_export_toast_saved">Сохранено: %s</string>
     <string name="log_export_toast_saved_to_downloads">Сохранено в Загрузки/%s</string>
     <string name="log_export_toast_save_failed">Не удалось сохранить файл</string>
     <string name="log_export_toast_copied_to_clipboard">Скопировано в буфер</string>

@@ -590,4 +590,15 @@ class PhantomWebViewPoolTest {
         }
         return latch.count == 0L
     }
+
+    @Test
+    fun `every pool WebView has the chrome client that keeps console messages out of logcat`() {
+        drive { pool.initialize() }
+        val wv = drive { pool.acquire() }
+        assertTrue(
+            "without a chrome client Chromium logs every console message with the page URL",
+            shadowOf(wv).webChromeClient is PhantomWebChromeClient
+        )
+        drive { pool.release(wv) }
+    }
 }

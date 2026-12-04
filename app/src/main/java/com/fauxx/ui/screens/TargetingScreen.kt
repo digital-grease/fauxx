@@ -199,7 +199,12 @@ fun TargetingScreen(
             description = stringResource(R.string.targeting_adversarial_description),
             enabled = uiState.adversarialAllocationEnabled,
             onToggle = { viewModel.setAdversarialAllocationEnabled(it) },
-            statusText = stringResource(R.string.targeting_adversarial_status)
+            // Only while neither layer is on: with one on, the note was simply wrong.
+            statusText = if (adversarialNeedsALayer(uiState.layer1Enabled, uiState.layer2Enabled)) {
+                stringResource(R.string.targeting_adversarial_status)
+            } else {
+                null
+            }
         )
 
         // Weight visualization chart
@@ -325,13 +330,20 @@ private fun ProfileSummaryRow(label: String, value: String?) {
     }
 }
 
+/**
+ * Whether the adversarial stage's "Needs Layer 1 or Layer 2 enabled" note applies: it acts only
+ * on a protected-interest signal, which only those layers supply.
+ */
+internal fun adversarialNeedsALayer(layer1Enabled: Boolean, layer2Enabled: Boolean): Boolean =
+    !layer1Enabled && !layer2Enabled
+
 @Composable
 private fun LayerToggleCard(
     layerName: String,
     description: String,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
-    statusText: String,
+    statusText: String?,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     actionEnabled: Boolean = true,
@@ -361,11 +373,13 @@ private fun LayerToggleCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
+                    if (statusText != null) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
                 }
                 Switch(checked = enabled, onCheckedChange = onToggle)
             }

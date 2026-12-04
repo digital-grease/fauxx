@@ -403,6 +403,8 @@ class SearchPoisonModule @Inject constructor(
                 val deadline = clock.currentTimeMillis() + SESSION_BUDGET_MS
                 // #322: with only searches drawn as if on screen, this is where drawing starts.
                 webViewPool.startingSearch(webView)
+                // From its results pages, only where the picker chooses (ResultsPageGuard).
+                webViewPool.guardResults(webView, goalUrl)
                 val goalLoad = loadWithDwell(webView, goalUrl, headers, QUERY_DWELL_MS)
                 goalFailure = goalLoad.failure
                 noteEngineOutcome(engine.name, goalLoad)
@@ -482,6 +484,7 @@ class SearchPoisonModule @Inject constructor(
                         )
                         for (link in links) {
                             if (clock.currentTimeMillis() > deadline) break
+                            webViewPool.allowFromResults(webView, link)
                             if (clickResultLink(webView, link)) {
                                 linksFollowed++
                                 val dwell = random.nextLong(LINK_DWELL_MS.first, LINK_DWELL_MS.last + 1)

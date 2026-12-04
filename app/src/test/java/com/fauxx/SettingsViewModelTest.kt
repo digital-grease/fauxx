@@ -1,20 +1,13 @@
 package com.fauxx
 
-import com.fauxx.data.db.ActionLogDao
+import com.fauxx.data.DataReset
 import com.fauxx.data.model.MIN_ACTIVE_SEARCH_ENGINES
 import com.fauxx.data.model.PoisonProfile
 import com.fauxx.engine.modules.SEARCH_ENGINE_IDS
-import com.fauxx.data.querybank.MarkovQueryGenerator
 import com.fauxx.engine.PoisonProfileRepository
-import com.fauxx.engine.scheduling.CircadianObserver
 import com.fauxx.locale.LocaleManager
 import com.fauxx.logging.EncryptedFileTree
 import com.fauxx.support.MainDispatcherRule
-import com.fauxx.targeting.TargetingEngine
-import com.fauxx.targeting.layer1.DemographicProfileDao
-import com.fauxx.targeting.layer2.PlatformProfileDao
-import com.fauxx.targeting.layer2.ProfileSnapshotDao
-import com.fauxx.targeting.layer3.PersonaHistoryDao
 import com.fauxx.ui.viewmodels.SettingsViewModel
 import io.mockk.coVerify
 import io.mockk.every
@@ -49,26 +42,13 @@ class SettingsViewModelTest {
     private val profileRepo: PoisonProfileRepository = mockk(relaxed = true) {
         every { getProfile() } returns PoisonProfile()
     }
-    private val actionLogDao: ActionLogDao = mockk(relaxed = true)
-    private val demographicDao: DemographicProfileDao = mockk(relaxed = true)
-    private val platformDao: PlatformProfileDao = mockk(relaxed = true)
-    private val personaHistoryDao: PersonaHistoryDao = mockk(relaxed = true)
-    private val profileSnapshotDao: ProfileSnapshotDao = mockk(relaxed = true)
-    private val targetingEngine: TargetingEngine = mockk(relaxed = true)
     private val encryptedFileTree: EncryptedFileTree = mockk(relaxed = true)
     private val localeManager: LocaleManager = mockk(relaxed = true) {
         every { userOverrideFlow } returns MutableStateFlow(null)
     }
-    private val markovGenerator: MarkovQueryGenerator = mockk(relaxed = true)
-    private val circadianObserver: CircadianObserver = mockk(relaxed = true)
-    private val crawlHealth: com.fauxx.data.crawllist.UrlHealthTracker = mockk(relaxed = true)
-    private val customPool: com.fauxx.data.custompool.CustomPoolRepository = mockk(relaxed = true)
+    private val dataReset: DataReset = mockk(relaxed = true)
 
-    private fun viewModel() = SettingsViewModel(
-        profileRepo, actionLogDao, demographicDao, platformDao, personaHistoryDao,
-        profileSnapshotDao, targetingEngine, encryptedFileTree, localeManager,
-        markovGenerator, circadianObserver, crawlHealth, customPool
-    )
+    private fun viewModel() = SettingsViewModel(profileRepo, encryptedFileTree, localeManager, dataReset)
 
     // --- #227 custom DNS ---
 
@@ -369,24 +349,14 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `resetToDefaults clears the encrypted logs and the trained Markov model`() = runTest {
-        viewModel().resetToDefaults()
-        advanceUntilIdle()
+    fun `resetToDefaults hands the whole wipe to DataReset and shows the defaults`() = runTest {
+        // What is wiped, and in what order, is DataResetTest's subject.
+        val vm = viewModel()
+        vm.setLogRetentionDays(7)
 
-        // The recoverable-trail wipes that were previously missing (the bug):
-        verify { encryptedFileTree.clearLogs() }
-        verify { markovGenerator.clearAllState() }
-        // Regression guard for the data-store wipes it already performed:
-        coVerify { demographicDao.delete() }
-        coVerify { platformDao.deleteAll() }
-        coVerify { personaHistoryDao.deleteAll() }
-        // Audit fix: imported broker-profile history (incl. the clean control account #172) must
-        // also be wiped, or it survives "delete all data" and resurfaces in the dashboard cards.
-        coVerify { profileSnapshotDao.deleteAll() }
-        // E10 (#177): the learned daily-rhythm histogram is part of the trail wipe.
-        coVerify { circadianObserver.clear() }
-        coVerify { crawlHealth.clear() }
-        // #328: the user's own searches and sites are personal data and go too.
-        coVerify { customPool.clearAll() }
+        vm.resetToDefaults()
+
+        verify(exactly = 1) { dataReset.resetAll() }
+        assertEquals(com.fauxx.ui.viewmodels.SettingsUiState(), vm.uiState.value)
     }
 }

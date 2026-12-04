@@ -1,6 +1,5 @@
 package com.fauxx.service
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -9,6 +8,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.fauxx.R
+import com.fauxx.locale.AppLocale
 import com.fauxx.ui.MainActivity
 import timber.log.Timber
 
@@ -26,15 +26,14 @@ import timber.log.Timber
  * So say it once, at the moment of the pause. Tapping opens the app, where the dashboard
  * offers the one-tap "use mobile data" opt-in that resolves it.
  *
- * Copy is hardcoded English to match the rest of the notification layer.
+ * The text is in the app's language.
  */
 internal const val METERED_WIFI_CHANNEL_ID = "fauxx_metered_wifi"
 internal const val METERED_WIFI_NOTIFICATION_ID = 44
 
-/** The explanation shown when the engine pauses on a metered network. */
-internal fun meteredWifiNoticeText(): String =
-    "Paused: this Wi-Fi is metered, so Fauxx is treating it like mobile data. " +
-        "Tap to choose a mobile-data level if you want it to run here."
+/** The explanation shown when the engine pauses on a metered network, in the app's language. */
+internal fun meteredWifiNoticeText(context: Context): String =
+    AppLocale.localizedContext(context).getString(R.string.metered_wifi_notice)
 
 /**
  * Post the metered-Wi-Fi explanation. Safe to call on every pause transition: a stable
@@ -52,17 +51,7 @@ fun postMeteredWifiNotice(context: Context) {
         return
     }
 
-    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    nm.createNotificationChannel(
-        NotificationChannel(
-            METERED_WIFI_CHANNEL_ID,
-            "Metered network notices",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "Explains why Fauxx is paused on a metered Wi-Fi network"
-            setShowBadge(false)
-        }
-    )
+    NotificationChannels.ensure(context, METERED_WIFI_CHANNEL_ID)
 
     // No ACTION_MAIN here, deliberately. The constructor sets the component, and adding an
     // action is what makes CodeQL's java/android/implicit-pendingintents query (CWE-927) read
@@ -79,10 +68,10 @@ fun postMeteredWifiNotice(context: Context) {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
-    val text = meteredWifiNoticeText()
+    val text = meteredWifiNoticeText(context)
     val notification = NotificationCompat.Builder(context, METERED_WIFI_CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle("Fauxx")
+        .setContentTitle(AppLocale.localizedContext(context).getString(R.string.notification_title))
         .setContentText(text)
         .setStyle(NotificationCompat.BigTextStyle().bigText(text))
         .setPriority(NotificationCompat.PRIORITY_LOW)

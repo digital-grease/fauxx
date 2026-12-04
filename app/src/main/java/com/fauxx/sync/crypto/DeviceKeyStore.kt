@@ -58,6 +58,11 @@ class DeviceKeyStore @Inject constructor(
         return identity
     }
 
+    /** Delete the stored identity; the next [loadOrCreate] makes a new one. */
+    fun delete() {
+        File(context.filesDir, KEYPAIR_FILE).delete()
+    }
+
     private companion object {
         const val KEYPAIR_FILE = "fauxx_device_keypair.enc"
         val ASSOCIATED_DATA = "fauxx_device_keypair".toByteArray(Charsets.UTF_8)

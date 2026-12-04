@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fauxx.R
+import com.fauxx.locale.AppLocale
+import com.fauxx.sync.SyncSettings
 import com.fauxx.data.model.SyntheticPersona
 import com.fauxx.service.SyncForegroundService
 import com.fauxx.sync.data.PairedPeer
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -39,7 +42,9 @@ data class SyncUiState(
     val qrBitmap: Bitmap? = null,
     val myPayload: String? = null,
     val statusMessage: String? = null,
-    val lastImport: String? = null
+    val lastImport: String? = null,
+    /** The stored manual peer address, "host:port", or null (#213). */
+    val manualPeer: String? = null,
 )
 
 /**
@@ -55,10 +60,14 @@ class SyncViewModel @Inject constructor(
     private val tcpClient: TcpClient,
     nsdDiscovery: NsdDiscovery,
     syncPersonaStore: SyncPersonaStore,
-    private val personaHistoryDao: PersonaHistoryDao
+    private val personaHistoryDao: PersonaHistoryDao,
+    private val syncSettings: SyncSettings,
 ) : ViewModel() {
 
     private val gson = Gson()
+
+    /** Status text in the app's language, which the application context lacks below Android 13. */
+    private val text: Context get() = AppLocale.localizedContext(appContext)
 
     private val _uiState = MutableStateFlow(SyncUiState())
     val uiState: StateFlow<SyncUiState> = _uiState.asStateFlow()
@@ -73,6 +82,11 @@ class SyncViewModel @Inject constructor(
         // #213: seed the toggle from the REAL service state so re-entering the screen (or a fresh
         // process) reflects whether a session is actually running, not the stale OFF default.
         _uiState.value = _uiState.value.copy(syncEnabled = SyncForegroundService.isRunning)
+        // The manual peer address survives restarts now; show the stored one.
+        viewModelScope.launch {
+            val stored = runCatching { syncSettings.read().manualPeer }.getOrNull()
+            _uiState.value = _uiState.value.copy(manualPeer = stored)
+        }
         // Load this device's identity-derived display values off the main thread.
         viewModelScope.launch {
             val payload = pairingManager.myPairingPayload()
@@ -89,7 +103,7 @@ class SyncViewModel @Inject constructor(
             .onEach { personas ->
                 personas.firstOrNull()?.let {
                     _uiState.value = _uiState.value.copy(
-                        lastImport = appContext.getString(R.string.sync_status_imported, it.name, it.id.take(8))
+                        lastImport = text.getString(R.string.sync_status_imported, it.name, it.id.take(8))
                     )
                 }
             }
@@ -117,8 +131,10 @@ class SyncViewModel @Inject constructor(
         viewModelScope.launch {
             if (input.isBlank()) {
                 tcpClient.setManualFallback(null)
+                withContext(NonCancellable) { syncSettings.setManualPeer(null) }
                 _uiState.value = _uiState.value.copy(
-                    statusMessage = appContext.getString(R.string.sync_status_manual_ip_cleared)
+                    manualPeer = null,
+                    statusMessage = text.getString(R.string.sync_status_manual_ip_cleared)
                 )
                 return@launch
             }
@@ -127,15 +143,16 @@ class SyncViewModel @Inject constructor(
             }
             if (addr == null) {
                 _uiState.value = _uiState.value.copy(
-                    statusMessage = appContext.getString(R.string.sync_status_manual_ip_invalid)
+                    statusMessage = text.getString(R.string.sync_status_manual_ip_invalid)
                 )
                 return@launch
             }
             tcpClient.setManualFallback(addr)
+            val hostPort = "${addr.hostString}:${addr.port}"
+            withContext(NonCancellable) { syncSettings.setManualPeer(hostPort) }
             _uiState.value = _uiState.value.copy(
-                statusMessage = appContext.getString(
-                    R.string.sync_status_manual_ip_set, "${addr.hostString}:${addr.port}"
-                )
+                manualPeer = hostPort,
+                statusMessage = text.getString(R.string.sync_status_manual_ip_set, hostPort)
             )
         }
     }
@@ -143,9 +160,14 @@ class SyncViewModel @Inject constructor(
     /** Enable or disable the LAN sync session (starts/stops the foreground service). */
     fun setSyncEnabled(enabled: Boolean) {
         if (enabled) SyncForegroundService.start(appContext) else SyncForegroundService.stop(appContext)
+        // Remembered, so the app starts sync again when it next opens. Not cancelled by leaving
+        // the screen right after the switch (#366).
+        viewModelScope.launch(NonCancellable) {
+            runCatching { syncSettings.setEnabled(enabled) }
+        }
         _uiState.value = _uiState.value.copy(
             syncEnabled = enabled,
-            statusMessage = appContext.getString(
+            statusMessage = text.getString(
                 if (enabled) R.string.sync_status_enabled else R.string.sync_status_stopped
             )
         )
@@ -157,8 +179,8 @@ class SyncViewModel @Inject constructor(
             val result = runCatching { pairingManager.completePairing(payload) }
             _uiState.value = _uiState.value.copy(
                 statusMessage = result.fold(
-                    onSuccess = { appContext.getString(R.string.sync_status_paired, it.name, it.fingerprint) },
-                    onFailure = { appContext.getString(R.string.sync_status_pair_failed, it.message ?: "") }
+                    onSuccess = { text.getString(R.string.sync_status_paired, it.name, it.fingerprint) },
+                    onFailure = { text.getString(R.string.sync_status_pair_failed, it.message ?: "") }
                 )
             )
         }
@@ -169,7 +191,7 @@ class SyncViewModel @Inject constructor(
         viewModelScope.launch {
             pairedPeerRepository.unpair(peer.publicKey)
             _uiState.value = _uiState.value.copy(
-                statusMessage = appContext.getString(R.string.sync_status_removed, peer.name)
+                statusMessage = text.getString(R.string.sync_status_removed, peer.name)
             )
         }
     }
@@ -181,29 +203,29 @@ class SyncViewModel @Inject constructor(
             // deterministically failed with a confusing "no route" error. Tell the user plainly.
             if (!_uiState.value.syncEnabled) {
                 _uiState.value = _uiState.value.copy(
-                    statusMessage = appContext.getString(R.string.sync_status_push_requires_enabled)
+                    statusMessage = text.getString(R.string.sync_status_push_requires_enabled)
                 )
                 return@launch
             }
             val peers = pairedPeers.value
             if (peers.isEmpty()) {
                 _uiState.value = _uiState.value.copy(
-                    statusMessage = appContext.getString(R.string.sync_status_no_peers)
+                    statusMessage = text.getString(R.string.sync_status_no_peers)
                 )
                 return@launch
             }
             val persona = latestLocalPersona()
             if (persona == null) {
                 _uiState.value = _uiState.value.copy(
-                    statusMessage = appContext.getString(R.string.sync_status_no_persona)
+                    statusMessage = text.getString(R.string.sync_status_no_persona)
                 )
                 return@launch
             }
             val result = tcpClient.pushPersonaToAll(persona, peers)
             val message = if (result.failedPeerNames.isEmpty()) {
-                appContext.getString(R.string.sync_status_push_result, result.sent, peers.size)
+                text.getString(R.string.sync_status_push_result, result.sent, peers.size)
             } else {
-                appContext.getString(
+                text.getString(
                     R.string.sync_status_push_result_failures,
                     result.sent, peers.size, result.failedPeerNames.joinToString()
                 )
