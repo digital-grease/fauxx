@@ -1,12 +1,13 @@
 package com.fauxx.service
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.fauxx.R
+import com.fauxx.locale.AppLocale
+import java.util.Calendar
 import com.fauxx.engine.scheduling.AllowedHours
 import timber.log.Timber
 
@@ -22,23 +23,35 @@ import timber.log.Timber
  * This posts a short, self-dismissing notice naming the time protection will actually
  * resume. The functional behavior is untouched, this only explains it.
  *
- * Copy is hardcoded English to match the rest of the notification layer
- * ([postResumeNotification], [PhantomForegroundService.updateNotification]); notification
- * strings in this app are not localized.
+ * The text is in the app's language, and the time follows the phone's 12/24-hour setting.
  */
 internal const val QUIET_HOURS_CHANNEL_ID = "fauxx_quiet_hours"
 internal const val QUIET_HOURS_NOTIFICATION_ID = 43
 
 /**
- * The notice to show when the user asks to start at [nowHour], or null when no notice is
- * warranted because the engine will genuinely run right now.
+ * The hour the engine will start at when the user asks to start at [nowHour], or null when no
+ * notice is warranted because the engine will genuinely run right now.
  *
- * Pure so the wording and the "stay silent inside the window" rule can be tested without a
- * NotificationManager.
+ * Pure so the "stay silent inside the window" rule can be tested without a NotificationManager.
  */
-internal fun quietHoursStartNotice(nowHour: Int, start: Int, end: Int): String? {
-    if (AllowedHours.isWithin(nowHour, start, end)) return null
-    return "Started. Paused until your active hours begin at $start:00."
+internal fun quietHoursResumeHour(nowHour: Int, start: Int, end: Int): Int? =
+    if (AllowedHours.isWithin(nowHour, start, end)) null else start
+
+/**
+ * The notice to show when the user asks to start at [nowHour], in the app's language, or null
+ * when none is warranted.
+ */
+internal fun quietHoursStartNotice(context: Context, nowHour: Int, start: Int, end: Int): String? {
+    val hour = quietHoursResumeHour(nowHour, start, end) ?: return null
+    val text = AppLocale.localizedContext(context)
+    val at = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, hour)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val time = android.text.format.DateFormat.getTimeFormat(text).format(at.time)
+    return text.getString(R.string.quiet_hours_notice, time)
 }
 
 /**
@@ -46,7 +59,7 @@ internal fun quietHoursStartNotice(nowHour: Int, start: Int, end: Int): String? 
  * no-op when notifications are not permitted (POST_NOTIFICATIONS denied on Android 13+).
  */
 fun postQuietHoursStartNotice(context: Context, nowHour: Int, start: Int, end: Int) {
-    val message = quietHoursStartNotice(nowHour, start, end) ?: return
+    val message = quietHoursStartNotice(context, nowHour, start, end) ?: return
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         !NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -55,23 +68,11 @@ fun postQuietHoursStartNotice(context: Context, nowHour: Int, start: Int, end: I
         return
     }
 
-    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    // LOW importance: this is a confirmation, not a prompt. It should appear in the shade
-    // without a sound or heads-up interruption.
-    nm.createNotificationChannel(
-        NotificationChannel(
-            QUIET_HOURS_CHANNEL_ID,
-            "Quiet hours notices",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "Explains why Fauxx is paused when you start it outside your active hours"
-            setShowBadge(false)
-        }
-    )
+    NotificationChannels.ensure(context, QUIET_HOURS_CHANNEL_ID)
 
     val notification = NotificationCompat.Builder(context, QUIET_HOURS_CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle("Fauxx")
+        .setContentTitle(AppLocale.localizedContext(context).getString(R.string.notification_title))
         .setContentText(message)
         .setStyle(NotificationCompat.BigTextStyle().bigText(message))
         .setPriority(NotificationCompat.PRIORITY_LOW)

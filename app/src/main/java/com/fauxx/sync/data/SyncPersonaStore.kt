@@ -28,6 +28,9 @@ class SyncPersonaStore @Inject constructor(
     suspend fun get(id: String): SyntheticPersona? =
         dao.getById(id)?.let { runCatching { gson.fromJson(it.personaJson, SyntheticPersona::class.java) }.getOrNull() }
 
+    /** Delete every persona received from a paired device (Clear All Data). */
+    suspend fun clear() = dao.deleteAll()
+
     /** Observe all synced personas, newest first. */
     fun observeAll(): Flow<List<SyntheticPersona>> =
         dao.observeAll().map { rows ->

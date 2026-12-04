@@ -3,9 +3,11 @@ package com.fauxx.engine.webview
 import com.fauxx.data.model.PageRendering
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Build
 import android.view.View.MeasureSpec
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.WebViewRenderProcess
 import androidx.webkit.CustomHeader
 import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
@@ -134,6 +136,8 @@ class PhantomWebViewPool @Inject constructor(
 ) {
     /** The hosts each slot's current visit has asked for, by tag. */
     private val visitHosts = java.util.concurrent.ConcurrentHashMap<String, VisitHosts>()
+    /** Per-WebView [ResultsPageGuard], keyed like [visitHosts]. */
+    private val resultsGuards = java.util.concurrent.ConcurrentHashMap<String, ResultsPageGuard>()
 
     /** Which slot is drawn on which host. Main thread only, like [pool]. */
     private val onscreen = OnscreenPlacement(onscreenHosts)
@@ -169,6 +173,11 @@ class PhantomWebViewPool @Inject constructor(
 
     /** Total renderer-process deaths recovered from (issue #210), for diagnostics. */
     private val rendererDeaths = AtomicInteger(0)
+    /**
+     * Renderers the pool's WebViews started on the default profile at construction ([createWebView]).
+     * Main thread only.
+     */
+    private val startupRenderers = mutableListOf<WebViewRenderProcess>()
 
     /**
      * Current persona device (issue #242). Its handset model and Android version are presented
@@ -347,11 +356,16 @@ class PhantomWebViewPool @Inject constructor(
             }
             return withContext(Dispatchers.Main) {
                 runCatching { jarStore.cookieManagerFor(currentJarKey.get()).flush() }
+                // The old persona's renderer outlives its WebViews just as at destroy(); end it
+                // once they are gone and before the new ones exist, so no live WebView sees it go.
+                val oldRenderers = (rendererProcesses(pool) + startupRenderers).distinct()
+                startupRenderers.clear()
                 pool.forEach {
                     onscreen.forget(it)
                     runCatching { it.destroy() }
                 }
                 pool.clear()
+                terminateRenderers(oldRenderers)
                 // Build into a local list and swap in only once ALL instances exist. A partial
                 // build used to leave the pool short with initialized still true, which made
                 // acquire()'s pool.first{} throw on every action until the service restarted,
@@ -468,6 +482,7 @@ class PhantomWebViewPool @Inject constructor(
                     resourceCounters[wv.tag as String]?.set(0)
                     loadOutcomes[wv.tag as String]?.reset()
                     trackerCounters[wv.tag as String]?.reset()
+                    resultsGuards[wv.tag as String]?.clear()
                     applyIdentity(wv)
                     applyImagePolicy(wv)
                     wv
@@ -562,6 +577,7 @@ class PhantomWebViewPool @Inject constructor(
         }
         // #322 item 6: hand over what this visit's pages loaded.
         visitHosts[tag]?.flush()
+        resultsGuards[tag]?.clear()
         try {
             withTimeoutOrNull(MAIN_OP_TIMEOUT_MS) {
                 withContext(Dispatchers.Main) {
@@ -610,13 +626,46 @@ class PhantomWebViewPool @Inject constructor(
         // Persist the accumulated cookie jar to Fauxx's WebView data directory before tearing the
         // instances down, so tracker state survives the next process start.
         runCatching { jarStore.cookieManagerFor(currentJarKey.get()).flush() }
-        pool.forEach {
+        val renderers = (rendererProcesses(pool) + startupRenderers).distinct()
+        startupRenderers.clear()
+        val destroyed = pool.toList()
+        pool.clear()
+        destroyed.forEach {
             onscreen.forget(it)
             it.destroy()
         }
-        pool.clear()
         onscreen.destroyAll()
+        terminateRenderers(renderers)
         initialized = false
+    }
+
+    /** The renderer process of each WebView in [webViews], from Android 10, where it can be read. */
+    private fun rendererProcesses(webViews: List<WebView>): List<WebViewRenderProcess> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            webViews.mapNotNull { runCatching { it.webViewRenderProcess }.getOrNull() }.distinct()
+        } else {
+            emptyList()
+        }
+
+    /**
+     * End the renderer processes the pool used, once its WebViews are destroyed.
+     *
+     * Destroying every WebView does not end their renderers: on WebView 158 they stayed bound to
+     * Fauxx's process for hours after a quiet-hours stop (about 412 MB with the app's own 160 MB,
+     * in the v0.10.0 end-to-end run), and the engine would make new ones when it started again.
+     * Two kinds stay: the persona profile's renderer, which the WebViews use, and the default
+     * profile's, which each WebView starts before its profile is bound ([startupRenderers]).
+     * Terminating a renderer kills every WebView still using it, and the app process too unless
+     * each of them handles the death, so this runs only after the WebViews are gone, when none is
+     * left to notify. Android 10+ only, where a renderer can be reached; below it they stay until
+     * Android reclaims them.
+     */
+    private fun terminateRenderers(renderers: List<WebViewRenderProcess>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        renderers.forEach { renderer ->
+            runCatching { renderer.terminate() }
+                .onFailure { Timber.w(it, "Could not end a WebView renderer") }
+        }
     }
 
     /**
@@ -625,6 +674,19 @@ class PhantomWebViewPool @Inject constructor(
      * pages and the results it opens alike; [release] then replaces it. Off the main thread, like
      * [acquire].
      */
+    /**
+     * [webView] is about to show a search session's results pages, at [resultsUrl]'s site: from
+     * them it may navigate only where [allowFromResults] says ([ResultsPageGuard]).
+     */
+    fun guardResults(webView: WebView, resultsUrl: String) {
+        resultsGuards[webView.tag as? String]?.onResultsPage(resultsUrl)
+    }
+
+    /** The result picker chose [url]; [webView] may navigate to its site from the results page. */
+    fun allowFromResults(webView: WebView, url: String) {
+        resultsGuards[webView.tag as? String]?.allow(url)
+    }
+
     suspend fun startingSearch(webView: WebView) {
         if (currentPageRendering() != PageRendering.SEARCH_ONLY) return
         withTimeoutOrNull(MAIN_OP_TIMEOUT_MS) {
@@ -706,6 +768,12 @@ class PhantomWebViewPool @Inject constructor(
     private fun createWebView(tag: String): WebView {
         val webView = WebView(context)
         webView.tag = tag
+        // A new WebView starts a renderer on the default profile before its persona's profile is
+        // bound below, and that renderer is left with no WebView once it navigates. Kept, so
+        // destroy() can end it (measured on WebView 158; see terminateRenderers).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { webView.webViewRenderProcess }.getOrNull()?.let { startupRenderers.add(it) }
+        }
 
         // Bind the persona's jar FIRST (issue #242). setProfile throws once the WebView has
         // navigated or run script, and a WebView can never be re-profiled, so construction is
@@ -766,6 +834,8 @@ class PhantomWebViewPool @Inject constructor(
         imagesOff[tag] = imagesBlocked
         val visit = VisitHosts(pageDependencies)
         visitHosts[tag] = visit
+        val resultsGuard = ResultsPageGuard()
+        resultsGuards[tag] = resultsGuard
         webView.webViewClient = PhantomWebViewClient(
             blocklist,
             resourceCounter = resourceCounter,
@@ -777,7 +847,10 @@ class PhantomWebViewPool @Inject constructor(
             trackerCounter = trackerCounter,
             imagesBlocked = imagesBlocked::get,
             onRequestHost = visit::onRequest,
+            resultsGuard = resultsGuard,
         )
+        // Keeps page console messages out of logcat, and otherwise behaves as no client did.
+        webView.webChromeClient = PhantomWebChromeClient()
         webView.isClickable = false
         webView.isFocusable = false
 
@@ -851,7 +924,12 @@ class PhantomWebViewPool @Inject constructor(
      * Fauxx request by matching one string.
      *
      * A profile custom header with an empty value overrides it on every request the profile makes
-     * (measured: all of them, iframes and fetches included). The header cannot be removed outright,
+     * (measured: all of them, iframes and fetches included), except CORS preflights. WebView builds
+     * a preflight without the profile's custom headers on purpose (aw_proxying_url_loader_factory.cc,
+     * ComputeOriginMatchedHeaders, crbug.com/422368112) and then adds the package name to it: the
+     * v0.10.0 end-to-end run saw `com.fauxx.full` on all 243 OPTIONS requests on WebView 158.
+     * Nothing an app can call reaches the preflight there; the FAQ says so. The header cannot be
+     * removed outright,
      * but empty carries no identity, where the package name named the app. Custom headers belong to
      * the profile, so this runs for every instance, after [PersonaJarStore.bind] has chosen one.
      * (The allow-list API is not used: androidx now restricts its feature flag, and it measured as a

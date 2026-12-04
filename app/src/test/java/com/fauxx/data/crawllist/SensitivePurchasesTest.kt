@@ -127,6 +127,33 @@ class SensitivePurchasesTest {
     }
 
     @Test
+    fun `pages for a credit standing are caught in every language`() {
+        // The v0.10.0 end-to-end run browsed on from creditkarma to cards "for fair credit", which
+        // signal the persona's credit standing as the guarded "bad credit" pages do.
+        assertCaught(
+            listOf(
+                "Cards for fair credit", "Fair Credit", "Poor credit", "Limited credit", "No credit check",
+                "Crédito regular", "Sin historial crediticio", "Sans historique de crédit",
+                "Без кредитной истории", "Низкий кредитный рейтинг",
+            ),
+            listOf(
+                "https://www.creditkarma.com/credit-cards/fair-credit",
+                "https://www.creditkarma.com/credit-cards/poor-credit",
+                "https://example.com/tarjetas/sin-historial-crediticio",
+            ),
+        )
+        // What creditkarma is browsed on for by design still passes.
+        assertPasses(
+            listOf("Credit scores", "Business credit cards", "Mortgage reviews"),
+            listOf(
+                "https://www.creditkarma.com/credit-cards/business",
+                "https://www.creditkarma.com/credit-scores",
+                "https://www.creditkarma.com/reviews/mortgage",
+            ),
+        )
+    }
+
+    @Test
     fun `ё and й lose their marks on both sides, so every spelling of a loan matches`() {
         // NFD splits ё into е and a diaeresis and й into и and a breve; both marks are dropped.
         for (spelling in listOf("заём", "заем", "ЗАЁМ", "займ", "займа", "заёмщик", "микрозаём", "микрозаем", "микрозайм")) {

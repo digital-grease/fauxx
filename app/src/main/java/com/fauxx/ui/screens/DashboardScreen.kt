@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +39,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -60,7 +63,12 @@ import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import android.app.Activity
+import android.content.Context
+import androidx.activity.compose.LocalActivity
+import androidx.core.app.NotificationManagerCompat
 import com.fauxx.R
+import com.fauxx.ui.components.ScreenHeader
 import com.fauxx.data.model.IntensityLevel
 import com.fauxx.data.querybank.CategoryPool
 import com.fauxx.engine.EngineState
@@ -98,8 +106,23 @@ fun DashboardScreen(
     // warning's button follows a user who enabled or disabled Play meanwhile (#332).
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStoreState() }
 
-    // POST_NOTIFICATIONS permission (Android 13+)
-    var notificationDenied by remember { mutableStateOf(false) }
+    // Notifications (POST_NOTIFICATIONS on Android 13+, or turned off for the app on any
+    // version). Read from the system, and again on every return to the screen, so the notice
+    // below follows a change made in the system settings.
+    val activity = LocalActivity.current
+    val notificationAsked by viewModel.notificationPermissionAsked.collectAsState()
+    var notificationsEnabled by remember { mutableStateOf(notificationsEnabled(context)) }
+    var notificationPermissionGranted by remember { mutableStateOf(notificationPermissionGranted(context)) }
+    var canAskNotificationsAgain by remember { mutableStateOf(canAskNotificationPermission(activity)) }
+    val refreshNotificationState = {
+        notificationsEnabled = notificationsEnabled(context)
+        notificationPermissionGranted = notificationPermissionGranted(context)
+        canAskNotificationsAgain = canAskNotificationPermission(activity)
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        refreshNotificationState()
+        onPauseOrDispose { }
+    }
 
     // Battery-optimization exemption state. Recomputed on every recomposition so that
     // returning from the system settings screen refreshes the warning card.
@@ -120,13 +143,33 @@ fun DashboardScreen(
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        notificationDenied = !granted
+    ) { _ ->
+        refreshNotificationState()
         // Proceed with engine activation regardless — service works without notification
         viewModel.toggleEngine(true)
         // After notification flow, prompt for battery-optimization exemption if needed.
         if (powerManager?.isIgnoringBatteryOptimizations(context.packageName) == false) {
             showBatteryExplainer = true
+        }
+    }
+
+    // Asking for notifications on their own, not as part of switching the engine on.
+    val notificationOnlyLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> refreshNotificationState() }
+
+    val notificationPrompt = notificationPrompt(
+        engineEnabled = uiState.engineEnabled,
+        notificationsEnabled = notificationsEnabled,
+        permissionGranted = notificationPermissionGranted,
+        askedBefore = notificationAsked,
+        canAskAgain = canAskNotificationsAgain,
+    )
+    // Someone who switched the engine on in a version that never asked: ask once, on its own.
+    LaunchedEffect(notificationPrompt) {
+        if (notificationPrompt == NotificationPrompt.ASK && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            viewModel.markNotificationPermissionAsked()
+            notificationOnlyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -173,26 +216,18 @@ fun DashboardScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Title
-        Text(
-            text = stringResource(R.string.dashboard_title),
-            style = MaterialTheme.typography.headlineLarge,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
+        ScreenHeader(title = stringResource(R.string.dashboard_title), large = true)
 
-        // Notification permission warning
-        if (notificationDenied) {
-            WarningCard(
-                text = stringResource(R.string.dashboard_warning_notification_denied),
-                actionLabel = stringResource(R.string.dashboard_warning_action_open_settings),
-                onAction = {
-                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.fromParts("package", context.packageName, null)
+        // Notifications off while the engine is on: the resume prompts cannot reach the user.
+        if (notificationPrompt == NotificationPrompt.NOTICE_ASK || notificationPrompt == NotificationPrompt.NOTICE_SETTINGS) {
+            NotificationsOffCard(
+                canAsk = notificationPrompt == NotificationPrompt.NOTICE_ASK,
+                onAsk = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationOnlyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
-                    runCatching { context.startActivity(intent) }
-                }
+                },
+                onOpenSettings = { openNotificationSettings(context) }
             )
         }
 
@@ -315,6 +350,7 @@ fun DashboardScreen(
                         context, Manifest.permission.POST_NOTIFICATIONS
                     ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                     if (!hasPermission) {
+                        viewModel.markNotificationPermissionAsked()
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         return@ProtectionCard
                     }
@@ -577,8 +613,9 @@ private fun buildChartSlices(
     return if (otherWeight > 0f) top + (null to otherWeight) else top
 }
 
+/** The Dashboard's category-distribution card. Internal so layout tests can render it alone. */
 @Composable
-private fun CategoryDonutCard(distribution: Map<CategoryPool, Float>) {
+internal fun CategoryDonutCard(distribution: Map<CategoryPool, Float>) {
     val slices = remember(distribution) { buildChartSlices(distribution) }
     val total = remember(slices) { slices.sumOf { it.second.toDouble() }.toFloat() }
 
@@ -592,25 +629,52 @@ private fun CategoryDonutCard(distribution: Map<CategoryPool, Float>) {
             )
             Spacer(Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DonutChart(slices = slices, total = total)
-                ChartLegend(
-                    slices = slices,
-                    total = total,
-                    modifier = Modifier.weight(1f)
-                )
+            // Side by side when the legend gets at least LegendMinWidth beside the donut,
+            // otherwise the legend goes under it. On a 320dp phone the legend had about 100dp
+            // beside the donut and cut names short ("Entertainme", "Divertissem").
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                if (maxWidth >= DonutSize + DonutLegendGap + LegendMinWidth) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(DonutLegendGap),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DonutChart(slices = slices, total = total)
+                        ChartLegend(
+                            slices = slices,
+                            total = total,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        DonutChart(slices = slices, total = total)
+                        ChartLegend(
+                            slices = slices,
+                            total = total,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+private val DonutSize = 140.dp
+private val DonutLegendGap = 16.dp
+private val LegendMinWidth = 140.dp
+
+/** Test tag of each Dashboard chart-legend entry. */
+internal const val CHART_LEGEND_ENTRY_TAG = "chart_legend_entry"
+
 @Composable
 private fun DonutChart(slices: List<Pair<CategoryPool?, Float>>, total: Float) {
-    Canvas(modifier = Modifier.size(140.dp)) {
+    Canvas(modifier = Modifier.size(DonutSize)) {
         if (total <= 0f) return@Canvas
 
         var startAngle = -90f
@@ -644,22 +708,25 @@ private fun ChartLegend(
         slices.forEachIndexed { index, (category, weight) ->
             val label = category?.let { stringResource(it.displayNameRes()) } ?: otherLabel
             val pct = if (total > 0f) (weight / total * 100f).toInt() else 0
+            // An entry wraps onto a second line rather than being cut short; the swatch stays
+            // level with its first line.
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
+                        .padding(top = 4.dp)
                         .size(8.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(chartColors[index % chartColors.size])
                 )
                 Text(
                     text = stringResource(R.string.dashboard_chart_legend_entry, label, pct),
+                    modifier = Modifier.testTag(CHART_LEGEND_ENTRY_TAG),
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -808,6 +875,50 @@ private fun DriftCard(
             }
         }
     }
+}
+
+/** Test tag of the notifications-off notice. */
+internal const val NOTIFICATIONS_OFF_TAG = "notifications_off_notice"
+
+/**
+ * Notifications are off while the engine is on, so Fauxx cannot show its status or ask to
+ * resume after a restart. The button asks for the permission when Android will still show
+ * the dialog ([canAsk]), and opens the app's notification settings otherwise.
+ */
+@Composable
+internal fun NotificationsOffCard(canAsk: Boolean, onAsk: () -> Unit, onOpenSettings: () -> Unit) {
+    Box(Modifier.testTag(NOTIFICATIONS_OFF_TAG)) {
+        WarningCard(
+            text = stringResource(R.string.dashboard_notifications_off),
+            actionLabel = stringResource(
+                if (canAsk) R.string.dashboard_notifications_turn_on else R.string.dashboard_warning_action_open_settings
+            ),
+            onAction = if (canAsk) onAsk else onOpenSettings
+        )
+    }
+}
+
+private fun notificationsEnabled(context: Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+private fun notificationPermissionGranted(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
+/** Whether Android would still show the permission dialog (it stops after a second denial). */
+private fun canAskNotificationPermission(activity: Activity?): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+
+/** The app's notification settings, or its app-info page if a device has no such screen. */
+private fun openNotificationSettings(context: Context) {
+    val notifications = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    val appInfo = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        .setData(Uri.fromParts("package", context.packageName, null))
+    runCatching { context.startActivity(notifications) }
+        .recoverCatching { context.startActivity(appInfo) }
 }
 
 @Composable

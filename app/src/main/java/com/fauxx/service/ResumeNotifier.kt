@@ -1,6 +1,6 @@
 package com.fauxx.service
 
-import android.app.NotificationChannel
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.fauxx.R
+import com.fauxx.locale.AppLocale
 import com.fauxx.ui.MainActivity
 import timber.log.Timber
 
@@ -39,16 +40,29 @@ internal const val RESUME_NOTIFICATION_ID = 42
  * (e.g., POST_NOTIFICATIONS denied on Android 13+).
  */
 fun postResumeNotification(context: Context) {
-    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    val channel = NotificationChannel(
-        RESUME_CHANNEL_ID,
-        "Resume protection",
-        NotificationManager.IMPORTANCE_DEFAULT
-    ).apply {
-        description = "Prompts you to resume Fauxx after pause or restart"
-        setShowBadge(true)
+    NotificationChannels.ensure(context, RESUME_CHANNEL_ID)
+    val notification = buildResumeNotification(context)
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        !NotificationManagerCompat.from(context).areNotificationsEnabled()
+    ) {
+        Timber.w("POST_NOTIFICATIONS not granted; skipping resume notification")
+        return
     }
-    nm.createNotificationChannel(channel)
+    try {
+        NotificationManagerCompat.from(context)
+            .notify(RESUME_NOTIFICATION_ID, notification)
+    } catch (e: SecurityException) {
+        Timber.w(e, "Failed to post resume notification (SecurityException)")
+    }
+}
+
+/**
+ * The tap-to-resume notification, in the app's language: a receiver's or service's own
+ * context is in the phone's language below Android 13.
+ */
+internal fun buildResumeNotification(context: Context): Notification {
+    val text = AppLocale.localizedContext(context)
 
     val tapIntent = Intent(context, MainActivity::class.java).apply {
         action = Intent.ACTION_MAIN
@@ -78,29 +92,20 @@ fun postResumeNotification(context: Context) {
     val startActionPendingIntent =
         PendingIntent.getBroadcast(context, 1, startActionIntent, pendingFlags)
 
-    val notification = NotificationCompat.Builder(context, RESUME_CHANNEL_ID)
+    return NotificationCompat.Builder(context, RESUME_CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle("Fauxx")
-        .setContentText("Tap to resume protection")
+        .setContentTitle(text.getString(R.string.notification_title))
+        .setContentText(text.getString(R.string.resume_notification_text))
         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
         .setContentIntent(bodyPendingIntent)
-        .addAction(R.drawable.ic_notification, "Start", startActionPendingIntent)
+        .addAction(
+            R.drawable.ic_notification,
+            text.getString(R.string.resume_notification_action_start),
+            startActionPendingIntent
+        )
         .setAutoCancel(true)
         // The reconcile watchdog (#156) can re-post this every few hours while the engine
         // stays stopped; alert only on the first post so repeats update silently.
         .setOnlyAlertOnce(true)
         .build()
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        !NotificationManagerCompat.from(context).areNotificationsEnabled()
-    ) {
-        Timber.w("POST_NOTIFICATIONS not granted; skipping resume notification")
-        return
-    }
-    try {
-        NotificationManagerCompat.from(context)
-            .notify(RESUME_NOTIFICATION_ID, notification)
-    } catch (e: SecurityException) {
-        Timber.w(e, "Failed to post resume notification (SecurityException)")
-    }
 }

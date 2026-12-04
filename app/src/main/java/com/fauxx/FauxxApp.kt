@@ -1,6 +1,7 @@
 package com.fauxx
 
 import android.app.Application
+import android.content.Context
 import android.os.Build
 import android.util.Log
 import android.webkit.WebView
@@ -10,6 +11,8 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.fauxx.engine.modules.MockLocationProviderCleaner
+import com.fauxx.locale.AppLocale
+import com.fauxx.locale.LocaleManager
 import com.fauxx.service.EngineReconcileWorker
 import com.fauxx.service.RetentionWorker
 import java.util.concurrent.TimeUnit
@@ -37,6 +40,28 @@ class FauxxApp : Application(), Configuration.Provider {
 
     @Inject
     lateinit var mockLocationProviderCleaner: MockLocationProviderCleaner
+
+    /**
+     * Injected so it exists from the start of every process: it keeps [AppLocale]'s mirror of
+     * the chosen language in step with DataStore, also for a receiver or worker that runs with
+     * no activity.
+     */
+    @Inject
+    lateinit var localeManager: LocaleManager
+
+    /**
+     * Read the language chosen in the app once, for [AppLocale]'s users in this process.
+     *
+     * The application's own resources are deliberately NOT replaced with localized ones: on
+     * Android 8 WebView adds its package to the application's base AssetManager when it loads,
+     * then looks the package up through the application's resources, and a replaced Resources
+     * without it crashed the app at start ("Package not found: com.android.chrome"). Text built
+     * outside an activity reads [AppLocale.localizedContext] instead.
+     */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        AppLocale.load(base)
+    }
 
     override fun onCreate() {
         super.onCreate()

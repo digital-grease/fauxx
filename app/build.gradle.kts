@@ -275,6 +275,9 @@ dependencies {
     // Self-signed certificates for the DoH "skip certificate check" tests (#227).
     testImplementation(libs.okhttp.tls)
     testImplementation(libs.kotest.property)
+    // Compose layout tests under Robolectric (native graphics), so they run with the unit tests.
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.junit.ext)
     androidTestImplementation(libs.espresso)
     androidTestImplementation(platform(libs.compose.bom))

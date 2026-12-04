@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import androidx.annotation.VisibleForTesting
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.work.Constraints
@@ -188,9 +187,11 @@ class ResumeScheduler @Inject constructor(
         }
     }
 
-    /** Suspends until every record queued before this call has been written. For tests. */
-    @VisibleForTesting
-    internal suspend fun awaitRecorded() {
+    /**
+     * Suspends until every record queued before this call has been written. For tests, and for
+     * a caller whose process may end when it returns ([BootReceiver], inside goAsync).
+     */
+    suspend fun awaitRecorded() {
         recordScope.launch { recordLock.withLock { } }.join()
     }
 }

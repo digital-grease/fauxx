@@ -93,6 +93,18 @@ object PreferenceKeys {
     // Samsung devices: user dismissed the sleeping-apps steps on the dashboard (#335)
     val SAMSUNG_SLEEP_GUIDANCE_DISMISSED = booleanPreferencesKey("samsung_sleep_guidance_dismissed")
 
+    /**
+     * Whether Fauxx has asked for the notification permission (Android 13+). It asks once on
+     * its own; after that the Dashboard's notice asks.
+     */
+    val NOTIFICATION_PERMISSION_ASKED = booleanPreferencesKey("notification_permission_asked")
+
+    /** LAN sync left on by the user; the app starts it again when it opens. */
+    val SYNC_ENABLED = booleanPreferencesKey("sync_enabled")
+
+    /** The manual LAN sync peer, as "host:port" (#213). */
+    val SYNC_MANUAL_PEER = stringPreferencesKey("sync_manual_peer")
+
     // User dismissed the "DuckDuckGo App Tracking Protection may be blocking trackers" hint (#341)
     val DDG_TRACKER_HINT_DISMISSED = booleanPreferencesKey("ddg_tracker_hint_dismissed")
 

@@ -319,6 +319,17 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    /** Whether Fauxx has asked for the notification permission; null until it is read. */
+    val notificationPermissionAsked: StateFlow<Boolean?> = dataStore.data
+        .map { it[PreferenceKeys.NOTIFICATION_PERMISSION_ASKED] == true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun markNotificationPermissionAsked() {
+        viewModelScope.launch {
+            dataStore.edit { it[PreferenceKeys.NOTIFICATION_PERMISSION_ASKED] = true }
+        }
+    }
+
     val uiState: StateFlow<DashboardUiState> = combine(
         _enabled,
         windowedActionCount(DAY_MS),

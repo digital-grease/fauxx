@@ -217,6 +217,15 @@ class PersonaRotationLayer @Inject constructor(
         }
     }
 
+    /**
+     * Forget the personas held in memory (Clear All Data). History is deleted separately; with
+     * neither left, the next enable generates a new persona instead of serving the old one.
+     */
+    fun clear() {
+        _currentPersona.value = null
+        _previousPersona.value = null
+    }
+
     /** Enable or disable this layer. */
     fun setEnabled(enabled: Boolean) {
         _enabled.value = enabled

@@ -13,6 +13,25 @@
     <string name="notification_initializing">Initializing…</string>
     <string name="notification_action_open">Open</string>
     <string name="notification_action_stop">Stop</string>
+    <string name="notification_paused_wifi">Paused — waiting for a usable network</string>
+    <string name="notification_paused_metered_wifi">Paused — this Wi-Fi is metered</string>
+    <string name="notification_paused_network_blocked">Paused: Android is restricting Fauxx\'s background network</string>
+    <string name="notification_paused_battery_saver">Paused — Battery Saver is on</string>
+    <string name="notification_paused_quiet_hours">Paused — outside active hours</string>
+    <string name="sync_notification_channel_name">LAN sync</string>
+    <string name="sync_notification_channel_desc">Active while syncing decoy personas with paired devices on your local network</string>
+    <string name="sync_notification_title">Fauxx LAN sync</string>
+    <string name="sync_notification_text">Discoverable for decoy persona sync on this network</string>
+    <string name="resume_channel_name">Resume protection</string>
+    <string name="resume_channel_desc">Prompts you to resume Fauxx after pause or restart</string>
+    <string name="resume_notification_text">Tap to resume protection</string>
+    <string name="resume_notification_action_start">Start</string>
+    <string name="quiet_hours_channel_name">Quiet hours notices</string>
+    <string name="quiet_hours_channel_desc">Explains why Fauxx is paused when you start it outside your active hours</string>
+    <string name="quiet_hours_notice">Started. Paused until your active hours begin at %1$s.</string>
+    <string name="metered_wifi_channel_name">Metered network notices</string>
+    <string name="metered_wifi_channel_desc">Explains why Fauxx is paused on a metered Wi-Fi network</string>
+    <string name="metered_wifi_notice">Paused: this Wi-Fi is metered, so Fauxx is treating it like mobile data. Tap to choose a mobile-data level if you want it to run here.</string>
 
     <!-- Onboarding -->
     <string name="onboarding_title">FAUXX</string>
@@ -155,6 +174,10 @@
     <string name="log_detail_type">Type</string>
     <string name="log_detail_category">Category</string>
     <string name="log_detail_detail">Detail</string>
+    <string name="log_location_route">%1$s near %2$s</string>
+    <string name="log_location_mode_walking">Walking</string>
+    <string name="log_location_mode_driving">Driving</string>
+    <string name="log_location_mode_stationary">Stationary</string>
     <string name="log_detail_time">Time</string>
     <string name="log_detail_status">Status</string>
     <string name="log_detail_status_success">Success</string>
@@ -249,7 +272,7 @@
     <string name="faq_q1_question">Why does Fauxx sometimes stop and show a “Tap to resume protection” notification?</string>
     <string name="faq_q1_answer">Fauxx voluntarily pauses the engine when one of your configured constraints kicks in:\n\n• Quiet hours: if you have an active-hours window set (default 7am–11pm), Fauxx stops at the end of the window and posts a one-tap notification scheduled for the next start time.\n• Network: if your mobile data intensity is set to Off in Settings and Wi-Fi is gone for more than 30 minutes with the screen on, Fauxx releases the foreground-service slot rather than spin idle.\n• Battery threshold: if your battery is below the configured threshold and the device isn\'t charging, Fauxx pauses until the situation changes.\n\nTapping the notification opens Fauxx and restarts protection. Nothing is lost — your settings, profile, persona, and action log are persistent across pauses.\n\nIf you\'re seeing the engine stop outside of these configured constraints, please file an issue from Settings (“File a GitHub issue”) — that\'s a bug, not by design.</string>
     <string name="faq_webview_question">Why does the dashboard say sites can tell the traffic comes from Fauxx?</string>
-    <string name="faq_webview_answer">Android\'s WebView adds an X-Requested-With header naming the app to the requests it makes, so every site Fauxx visits could see com.fauxx.full and discard the traffic. Fauxx blanks that header, but only when the installed WebView supports two features, MULTI_PROFILE and CUSTOM_REQUEST_HEADERS. Blanking is not removing: an empty X-Requested-With still goes out, and Chrome itself never sends one, so sites can still tell the traffic comes from an app\'s WebView, just not that the app is Fauxx. The warning names your WebView, its version and the features it lacks.\n\nWhich WebView has them: WebView 151 has both and WebView 113 has neither. The first version in between to have them is not known, so an update may or may not clear the warning.\n\n• With Google Play: update Android System WebView there (on Android 8 and 9 the WebView is usually Chrome, so update Chrome). The warning\'s button opens its Play page. If it is already up to date, installing its Beta or Dev version from Play and choosing it under Developer options > WebView implementation may get the features sooner, though that is not guaranteed.\n• Google\'s WebView without the Play Store (microG, or Play disabled): it updates from Google Play, so a Play-compatible store such as Aurora Store can update it.\n• Other WebViews (de-Googled phones, custom ROMs), for example com.android.webview or a ROM\'s own build: these usually update with your system or ROM, or from wherever they were installed, such as a ROM\'s app store or an F-Droid repository. Some ROMs let you choose a different WebView under Developer options > WebView implementation.\n\nFor any WebView other than Google Play\'s, the warning\'s button opens the WebView\'s app info so you can see its version.\n\nFauxx keeps generating activity either way: the warning is about how easily sites can spot that activity. Custom DNS needs a different feature, PROXY_OVERRIDE. WebView 113 and 151 both have it, and Settings says when yours does not.</string>
+    <string name="faq_webview_answer">Android\'s WebView adds an X-Requested-With header naming the app to the requests it makes, so every site Fauxx visits could see com.fauxx.full and discard the traffic. Fauxx blanks that header, but only when the installed WebView supports two features, MULTI_PROFILE and CUSTOM_REQUEST_HEADERS. Blanking is not removing: an empty X-Requested-With still goes out, and Chrome itself never sends one, so sites can still tell the traffic comes from an app\'s WebView, just not that the app is Fauxx. One kind of request is the exception: the CORS preflight, an OPTIONS request WebView sends before some of a page\'s cross-site requests. WebView builds it without the blanked header and adds the package name, so a site that receives one still sees com.fauxx.full. No setting an app can reach changes that in current WebView versions (Chromium issue 422368112). The warning names your WebView, its version and the features it lacks.\n\nWhich WebView has them: WebView 151 has both and WebView 113 has neither. The first version in between to have them is not known, so an update may or may not clear the warning.\n\n• With Google Play: update Android System WebView there (on Android 8 and 9 the WebView is usually Chrome, so update Chrome). The warning\'s button opens its Play page. If it is already up to date, installing its Beta or Dev version from Play and choosing it under Developer options > WebView implementation may get the features sooner, though that is not guaranteed.\n• Google\'s WebView without the Play Store (microG, or Play disabled): it updates from Google Play, so a Play-compatible store such as Aurora Store can update it.\n• Other WebViews (de-Googled phones, custom ROMs), for example com.android.webview or a ROM\'s own build: these usually update with your system or ROM, or from wherever they were installed, such as a ROM\'s app store or an F-Droid repository. Some ROMs let you choose a different WebView under Developer options > WebView implementation.\n\nFor any WebView other than Google Play\'s, the warning\'s button opens the WebView\'s app info so you can see its version.\n\nFauxx keeps generating activity either way: the warning is about how easily sites can spot that activity. Custom DNS needs a different feature, PROXY_OVERRIDE. WebView 113 and 151 both have it, and Settings says when yours does not.</string>
     <string name="faq_q6_question">Why does Fauxx do less, or nothing, while my screen is off?</string>
     <string name="faq_q6_answer">Android saves battery by putting the phone to sleep when the screen is off, and Fauxx has to work within that:\n\n• Doze: after a while with the screen off, Android holds background work back and lets apps run only now and then. Fauxx wakes the phone for each action, but in deep Doze Android limits how often an app may do that, so actions can be spaced further apart than usual.\n• Battery optimization: while Android optimizes Fauxx it can hold the app back much more. Allow unrestricted background usage when the dashboard asks.\n• Phone makers\' own limits: Samsung, Xiaomi, Huawei, OnePlus and others put apps to sleep on top of Android. On Samsung, set Fauxx\'s battery usage to Unrestricted and add it to Never sleeping apps (Never auto sleeping apps on newer versions) under Settings > Battery > Background usage limits. If Samsung later suggests putting Fauxx to sleep, decline to keep it running. dontkillmyapp.com has the steps for each brand.\n• Your daily rhythm: Fauxx learns the hours you usually use your phone and puts more of its activity there, between half and one and a half times its normal rate, so the noise follows a human pattern.\n• A day like a person\'s: Fauxx browses in sessions with breaks between them, and when the active hours are limited, its day starts a while after they open and stops a while before they close, each at a different time every day, building up after it starts and winding down before it stops. Some days are busier than others. So it can be quiet for an hour or more and still keep its average rate over the week. At High and Max intensity breaks are rare, and Max keeps one pace all day.\n• Active hours: outside the active-hours window in Settings, Fauxx pauses on purpose.\n\nRunning overnight costs battery: each action wakes the phone, and at High intensity that can be a couple of hundred times an hour. Low or Medium intensity, or active hours that end at bedtime, keep the cost down.\n\nThe debug log (Settings > Export Debug Logs) records each pause with its reason and whether the phone was dozing.</string>
     <string name="faq_q4_question">What does “Synthetic Activity” on the Dashboard mean?</string>
@@ -357,6 +380,7 @@
     <string name="settings_battery_saver_title">Pause during Battery Saver</string>
     <string name="settings_battery_saver_description">Stop while Android\'s Battery Saver is on, and pick up again as soon as it turns off.</string>
     <string name="settings_active_hours_title">Active Hours</string>
+    <string name="settings_active_hours_all_day">All day</string>
     <string name="settings_active_hours_start_label">Start</string>
     <string name="settings_active_hours_end_label">End</string>
     <string name="settings_active_hours_description">Activity is paused outside these hours</string>
@@ -444,11 +468,11 @@
     <string name="sync_status_removed">Removed %1$s</string>
     <string name="sync_status_no_peers">No paired peers to push to.</string>
     <string name="sync_status_no_persona">No local persona to push yet.</string>
-    <string name="sync_status_push_result">Pushed to %1$d of %2$d peer(s)</string>
-    <string name="sync_status_push_result_failures">Pushed to %1$d of %2$d peer(s); no route to %3$s</string>
+    <string name="sync_status_push_result">Sent to %1$d of %2$d peer(s). Delivery isn\'t confirmed: check the other device.</string>
+    <string name="sync_status_push_result_failures">Sent to %1$d of %2$d peer(s); no route to %3$s. Delivery isn\'t confirmed: check the other device.</string>
     <string name="sync_status_imported">Imported decoy persona %1$s (%2$s)</string>
     <string name="settings_clear_dialog_title">Clear All Data?</string>
-    <string name="settings_clear_dialog_body">This will permanently delete:\n• All action logs\n• Your demographic profile\n• Ad platform profile cache\n• Persona generation history\n\nAll settings will be reset to defaults. The engine will stop. Once restarted, its decoys are shaped by a synthetic persona alone, with no data about you.\n\nThis cannot be undone.</string>
+    <string name="settings_clear_dialog_body">This will permanently delete:\n• All action logs\n• Your demographic profile and imported ad profiles\n• Your own searches and sites\n• Persona history, and personas received from paired devices\n• Your paired devices and this device\'s sync key (pair again to sync)\n\nAll settings will be reset to defaults, and the engine and LAN sync will stop. Once restarted, its decoys are shaped by a synthetic persona alone, with no data about you.\n\nThis cannot be undone.</string>
     <string name="settings_clear_dialog_confirm">Clear Everything</string>
 
     <!-- Targeting screen -->
@@ -525,7 +549,8 @@
     <string name="targeting_scrape_dialog_body">The Adversarial Scraper tries to read what Google and Facebook think they know about you, then steers the noise away from those interests. It just got back an empty list, which usually means the scraper has no signed-in session for those sites.\n\nHeads-up: Fauxx\'s scraper has its own browser session, separate from Chrome/Brave/Firefox where you may already be signed in — Android doesn\'t let apps share login cookies with each other. And Google/Facebook don\'t allow sign-in from an in-app browser either, so a \'sign in here\' button isn\'t possible.\n\nLayer 2 is being redesigned to import your ad profile directly (via Google Takeout or a browser bookmarklet) so it doesn\'t need a live session at all. In the meantime, Layers 1 and 3 still work without any scraping.</string>
 
     <!-- Dashboard screen — warnings, engine state, donut chart, persona, noise ratio -->
-    <string name="dashboard_warning_notification_denied">Notification permission denied — background activity indicator is hidden. Grant notification permission in Settings to see the status notification.</string>
+    <string name="dashboard_notifications_off">Notifications are off, so Fauxx can\'t show its status or ask you to resume after a restart.</string>
+    <string name="dashboard_notifications_turn_on">Turn on</string>
     <string name="dashboard_warning_action_open_settings">Open settings</string>
     <string name="dashboard_warning_battery_optimized">Android battery optimization is restricting Fauxx. With the screen off, Android can space its activity much further apart. Allow unrestricted background usage to keep the engine on schedule.</string>
     <string name="dashboard_warning_action_allow">Allow</string>
@@ -574,6 +599,7 @@
     <string name="log_export_option_share_description">Send to email, Slack, or another app</string>
     <string name="log_export_option_save">Save to device</string>
     <string name="log_export_option_save_description">Saves to Downloads folder</string>
+    <string name="log_export_option_save_description_picker">Choose where to save it</string>
     <string name="log_export_option_copy">Copy to clipboard</string>
     <string name="log_export_option_copy_description">Copy the full log text</string>
     <string name="log_export_toast_crash_report_ready">Crash report ready — review and submit</string>
@@ -582,7 +608,7 @@
     <string name="log_export_toast_no_browser_issue_tracker">No browser found to open issue tracker</string>
     <string name="log_export_share_text">Fauxx %s — see attached file.</string>
     <string name="log_export_toast_no_sharing_app">No sharing app found</string>
-    <string name="log_export_toast_save_requires_android_10">Save to Downloads requires Android 10+</string>
+    <string name="log_export_toast_saved">Saved %s</string>
     <string name="log_export_toast_saved_to_downloads">Saved to Downloads/%s</string>
     <string name="log_export_toast_save_failed">Failed to save file</string>
     <string name="log_export_toast_copied_to_clipboard">Copied to clipboard</string>

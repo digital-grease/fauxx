@@ -1,7 +1,6 @@
 package com.fauxx.service
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -11,6 +10,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import timber.log.Timber
 import com.fauxx.R
+import com.fauxx.locale.AppLocale
 import com.fauxx.di.PreferenceKeys
 import com.fauxx.di.fauxxDataStore
 import com.fauxx.engine.EngineState
@@ -33,7 +33,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-private const val CHANNEL_ID = "fauxx_engine"
 private const val NOTIFICATION_ID = 1
 private const val NOTIFICATION_UPDATE_INTERVAL_MS = 60_000L
 
@@ -72,7 +71,7 @@ class PhantomForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
+        NotificationChannels.ensure(this, ENGINE_CHANNEL_ID)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -93,7 +92,10 @@ class PhantomForegroundService : Service() {
                 // denial never kills the process, and post the tap-to-resume notification so the
                 // user can recover (BootReceiver only covers boot/update; #156).
                 try {
-                    startForeground(NOTIFICATION_ID, buildNotification("Initializing…", 0))
+                    startForeground(
+                        NOTIFICATION_ID,
+                        buildNotification(text().getString(R.string.notification_initializing))
+                    )
                     isRunning = true
                 } catch (e: IllegalStateException) {
                     Timber.e(e, "startForeground denied (${e.javaClass.simpleName}); posting resume notification and stopping")
@@ -276,23 +278,19 @@ class PhantomForegroundService : Service() {
     }
 
     private fun updateNotification() {
-        val count = poisonEngine.getTodayActionCount()
-        val status = when (poisonEngine.engineState.value) {
-            EngineState.ACTIVE -> "Generating diverse browsing activity — $count actions today"
-            EngineState.PAUSED_WIFI -> "Paused — waiting for a usable network"
-            EngineState.PAUSED_METERED_WIFI -> "Paused — this Wi-Fi is metered"
-            EngineState.PAUSED_NETWORK_BLOCKED -> "Paused: Android is restricting Fauxx's background network"
-            EngineState.PAUSED_BATTERY -> "Paused — battery low"
-            EngineState.PAUSED_BATTERY_SAVER -> "Paused — Battery Saver is on"
-            EngineState.PAUSED_RATE_LIMIT -> "Paused — hourly limit reached"
-            EngineState.PAUSED_QUIET_HOURS -> "Paused — outside active hours"
-            EngineState.STOPPED -> "Stopped"
-        }
+        val status = engineStatusText(text(), poisonEngine.engineState.value, poisonEngine.getTodayActionCount())
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(NOTIFICATION_ID, buildNotification(status, count))
+        nm.notify(NOTIFICATION_ID, buildNotification(status))
     }
 
-    private fun buildNotification(status: String, actionsToday: Int): Notification {
+    /**
+     * The context notification text comes from, in the app's language. Read on every update,
+     * so a running service follows a language change at its next update.
+     */
+    private fun text(): Context = AppLocale.localizedContext(this)
+
+    private fun buildNotification(status: String): Notification {
+        val text = text()
         val tapIntent = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java),
@@ -312,29 +310,7 @@ class PhantomForegroundService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Fauxx")
-            .setContentText(status)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentIntent(tapIntent)
-            .addAction(R.drawable.ic_notification, "Open", openIntent)
-            .addAction(android.R.drawable.ic_media_pause, "Stop", stopIntent)
-            .setOngoing(true)
-            .setSilent(true)
-            .build()
-    }
-
-    private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Privacy Protection",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "Notifications for Fauxx background browsing diversification"
-            setShowBadge(false)
-        }
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(channel)
+        return engineNotification(this, text, status, tapIntent, openIntent, stopIntent)
     }
 
     companion object {
@@ -369,3 +345,35 @@ class PhantomForegroundService : Service() {
             Intent(context, PhantomForegroundService::class.java).apply { action = ACTION_STOP }
     }
 }
+
+/** The engine notification's status line for [state], in the language of [text]. */
+internal fun engineStatusText(text: Context, state: EngineState, actionsToday: Int): String = when (state) {
+    EngineState.ACTIVE -> text.getString(R.string.notification_active, actionsToday)
+    EngineState.PAUSED_WIFI -> text.getString(R.string.notification_paused_wifi)
+    EngineState.PAUSED_METERED_WIFI -> text.getString(R.string.notification_paused_metered_wifi)
+    EngineState.PAUSED_NETWORK_BLOCKED -> text.getString(R.string.notification_paused_network_blocked)
+    EngineState.PAUSED_BATTERY -> text.getString(R.string.notification_paused_battery)
+    EngineState.PAUSED_BATTERY_SAVER -> text.getString(R.string.notification_paused_battery_saver)
+    EngineState.PAUSED_RATE_LIMIT -> text.getString(R.string.notification_paused_rate_limit)
+    EngineState.PAUSED_QUIET_HOURS -> text.getString(R.string.notification_paused_quiet_hours)
+    EngineState.STOPPED -> text.getString(R.string.notification_stopped)
+}
+
+/** The engine's foreground notification, with its text from [text] (the app's language). */
+internal fun engineNotification(
+    context: Context,
+    text: Context,
+    status: String,
+    tapIntent: PendingIntent,
+    openIntent: PendingIntent,
+    stopIntent: PendingIntent,
+): Notification = NotificationCompat.Builder(context, ENGINE_CHANNEL_ID)
+    .setContentTitle(text.getString(R.string.notification_title))
+    .setContentText(status)
+    .setSmallIcon(R.drawable.ic_notification)
+    .setContentIntent(tapIntent)
+    .addAction(R.drawable.ic_notification, text.getString(R.string.notification_action_open), openIntent)
+    .addAction(android.R.drawable.ic_media_pause, text.getString(R.string.notification_action_stop), stopIntent)
+    .setOngoing(true)
+    .setSilent(true)
+    .build()

@@ -27,14 +27,22 @@
         tools:ignore="MockLocation" />
 
     <!--
-        Exact-alarm permission for scheduled (quiet-hours) auto-resume (#126). An exact-alarm
-        broadcast is an allowed FGS-start context on Android 14+, so AlarmResumeReceiver can
+        Exact-alarm permissions for scheduled (quiet-hours) auto-resume (#126). An exact-alarm
+        broadcast is an allowed FGS-start context from Android 12, so AlarmResumeReceiver can
         restart the specialUse foreground service at the scheduled time WITHOUT the user tapping a
-        notification (which WorkManager's user-absent context cannot do). USE_EXACT_ALARM is
-        auto-granted and non-revocable. ResumeScheduler still checks canScheduleExactAlarms()
-        and falls back to the tap-to-resume notification when exact alarms are unavailable.
+        notification (which WorkManager's user-absent context cannot do).
+        - USE_EXACT_ALARM exists from Android 13; it is granted at install and cannot be revoked.
+        - SCHEDULE_EXACT_ALARM covers Android 12 and 12L, where USE_EXACT_ALARM does not exist.
+          It is granted at install there, so without it canScheduleExactAlarms() was false and
+          every morning needed a tap. Capped at 32 so Android 13+ keeps using USE_EXACT_ALARM.
+        Before Android 12 exact alarms need no permission. ResumeScheduler still checks
+        canScheduleExactAlarms() and falls back to the tap-to-resume notification when exact
+        alarms are unavailable (the user can revoke SCHEDULE_EXACT_ALARM in "Alarms & reminders").
     -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
 
     <application>
         <service

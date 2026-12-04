@@ -38,6 +38,23 @@ object SerpLinkSelector {
         "duckduckgo", "yahoo", "yimg", "yandex",
     )
 
+    /**
+     * App stores, never a result: results pages link there to promote their own apps. The
+     * v0.10.0 end-to-end run clicked DuckDuckGo's "iOS Browser" link to apps.apple.com: the
+     * corpus has www.apple.com pages, curated hosts include their subdomains, so the promotion
+     * passed as a curated result. (Google Play and the Microsoft Store are engine families above.)
+     */
+    private val APP_STORE_HOSTS = setOf(
+        "apps.apple.com", "itunes.apple.com", "appgallery.huawei.com", "galaxystore.samsung.com",
+        "apps.samsung.com",
+    )
+
+    /** Whether [host] is an app store ([APP_STORE_HOSTS]) or a subdomain of one. */
+    fun isAppStore(host: String): Boolean {
+        val normalized = host.lowercase()
+        return APP_STORE_HOSTS.any { normalized == it || normalized.endsWith(".$it") }
+    }
+
     /** Probability of advancing past each candidate: ~55% of clicks land on the first. */
     private const val POSITION_ADVANCE_P = 0.45f
 
@@ -53,7 +70,7 @@ object SerpLinkSelector {
 
     /**
      * Pick up to [max] result links: http(s) only, parseable host, no engine/ad-infra
-     * host families, one link per host, [isAllowed] host allow-list, [isBlocked] URL
+     * host families, no app store, one link per host, [isAllowed] host allow-list, [isBlocked] URL
      * denylist, position-biased toward earlier (higher-ranked) results.
      */
     fun select(
@@ -71,6 +88,7 @@ object SerpLinkSelector {
                 href to host.lowercase()
             }
             .filterNot { (_, host) -> host.split('.').any { it in ENGINE_HOST_FAMILIES } }
+            .filterNot { (_, host) -> isAppStore(host) }
             .distinctBy { (_, host) -> host }
             .filter { (_, host) -> isAllowed(host) }
             .map { (href, _) -> href }

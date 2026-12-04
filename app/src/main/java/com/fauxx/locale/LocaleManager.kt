@@ -3,12 +3,11 @@ package com.fauxx.locale
 import android.content.Context
 import android.os.Build
 import android.os.LocaleList
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.fauxx.di.PreferenceKeys
+import com.fauxx.service.NotificationChannels
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +18,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import timber.log.Timber
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -82,20 +84,22 @@ class LocaleManager @Inject constructor(
         .map { prefs -> prefs[PreferenceKeys.LANGUAGE_OVERRIDE]?.let(SupportedLocale::fromTag) }
         .distinctUntilChanged()
 
+    init {
+        // Keep AppLocale's mirror in step with DataStore, whatever changed it: the pickers, Clear
+        // All Data, or an install that chose a language before the mirror existed.
+        scope.launch {
+            userOverrideFlow.collect { override -> mirror(override) }
+        }
+    }
+
     /**
-     * Persist a user choice AND apply it to the system per-app-language store so the UI
-     * recreates with the new locale's resources. Pass null to clear the override and
-     * follow the system locale.
+     * Persist a user choice and apply it, so the UI, the services and the notifications follow
+     * it. Pass null to clear the override and follow the system locale.
      *
-     * Application path differs by API:
-     *  - **API 33+ (Tiramisu)**: directly via [android.app.LocaleManager.setApplicationLocales].
-     *    Triggers Activity recreate via the OS per-app-language API.
-     *  - **API 26-32**: falls back to [AppCompatDelegate.setApplicationLocales]. **Caveat**:
-     *    that path is only reliable when the hosting activity is an `AppCompatActivity`;
-     *    [com.fauxx.ui.MainActivity] is a `ComponentActivity`, so the recreate may not
-     *    fire on older devices. Pre-Tiramisu users may need to relaunch the app after a
-     *    language change for the UI to refresh — a tradeoff worth revisiting if support
-     *    requests come in from API 32-and-earlier users.
+     *  - **API 33+**: the system's per-app language
+     *    ([android.app.LocaleManager.setApplicationLocales]), which recreates the activity.
+     *  - **API 26-32**: there is no system per-app language. [AppLocale] applies it, and
+     *    [com.fauxx.ui.MainActivity] recreates itself when the mirror changes.
      */
     suspend fun setUserOverride(locale: SupportedLocale?) {
         dataStore.edit { prefs ->
@@ -105,7 +109,22 @@ class LocaleManager @Inject constructor(
                 prefs[PreferenceKeys.LANGUAGE_OVERRIDE] = locale.tag
             }
         }
+        // Before the system recreates anything, so every new context reads the new choice.
+        mirror(locale)
         applyToSystem(locale)
+    }
+
+    /**
+     * Store [locale] in [AppLocale]'s mirror and, when it changed, rename the notification
+     * channels that exist. The names are built in the new language explicitly: on API 33+ the
+     * system applies the per-app language asynchronously.
+     */
+    private suspend fun mirror(locale: SupportedLocale?) {
+        val changed = withContext(Dispatchers.IO) { AppLocale.store(context, locale?.tag) }
+        if (changed) {
+            runCatching { NotificationChannels.relabel(context, AppLocale.explicitContext(context, locale?.tag)) }
+                .onFailure { Timber.w(it, "Could not rename the notification channels") }
+        }
     }
 
     private fun applyToSystem(locale: SupportedLocale?) {
@@ -116,13 +135,6 @@ class LocaleManager @Inject constructor(
             } else {
                 LocaleList.forLanguageTags(locale.tag)
             }
-        } else {
-            val appCompatLocales = if (locale == null) {
-                LocaleListCompat.getEmptyLocaleList()
-            } else {
-                LocaleListCompat.forLanguageTags(locale.tag)
-            }
-            AppCompatDelegate.setApplicationLocales(appCompatLocales)
         }
     }
 

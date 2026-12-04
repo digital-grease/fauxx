@@ -17,6 +17,25 @@
     <string name="notification_initializing">Initialisation…</string>
     <string name="notification_action_open">Ouvrir</string>
     <string name="notification_action_stop">Arrêter</string>
+    <string name="notification_paused_wifi">En pause — en attente d\'un réseau utilisable</string>
+    <string name="notification_paused_metered_wifi">En pause — ce réseau Wi-Fi est facturé à l\'usage</string>
+    <string name="notification_paused_network_blocked">En pause : Android restreint le réseau en arrière-plan de Fauxx</string>
+    <string name="notification_paused_battery_saver">En pause — Économiseur de batterie activé</string>
+    <string name="notification_paused_quiet_hours">En pause — en dehors des heures actives</string>
+    <string name="sync_notification_channel_name">Synchronisation LAN</string>
+    <string name="sync_notification_channel_desc">Active pendant la synchronisation des personas leurres avec les appareils appairés de votre réseau local</string>
+    <string name="sync_notification_title">Synchronisation LAN de Fauxx</string>
+    <string name="sync_notification_text">Visible sur ce réseau pour synchroniser les personas leurres</string>
+    <string name="resume_channel_name">Reprendre la protection</string>
+    <string name="resume_channel_desc">Vous invite à relancer Fauxx après une pause ou un redémarrage</string>
+    <string name="resume_notification_text">Touchez pour reprendre la protection</string>
+    <string name="resume_notification_action_start">Démarrer</string>
+    <string name="quiet_hours_channel_name">Avis hors des heures actives</string>
+    <string name="quiet_hours_channel_desc">Explique pourquoi Fauxx est en pause si vous le démarrez en dehors de vos heures actives</string>
+    <string name="quiet_hours_notice">Démarré. En pause jusqu\'au début de vos heures actives, à %1$s.</string>
+    <string name="metered_wifi_channel_name">Avis de réseau facturé à l\'usage</string>
+    <string name="metered_wifi_channel_desc">Explique pourquoi Fauxx est en pause sur un réseau Wi-Fi facturé à l\'usage</string>
+    <string name="metered_wifi_notice">En pause : ce réseau Wi-Fi est facturé à l\'usage, donc Fauxx le traite comme des données mobiles. Touchez pour choisir un niveau de données mobiles si vous voulez qu\'il fonctionne ici.</string>
 
     <!-- Onboarding -->
     <string name="onboarding_title">FAUXX</string>
@@ -129,7 +148,7 @@
     <string name="category_food">Alimentation</string>
     <string name="category_politics">Politique</string>
     <string name="category_science">Sciences</string>
-    <string name="category_business">Business</string>
+    <string name="category_business">Affaires</string>
     <string name="category_outdoor_recreation">Plein air</string>
     <string name="category_crafts">Artisanat</string>
     <string name="category_history">Histoire</string>
@@ -143,7 +162,7 @@
     <string name="action_type_location_spoof">POSITION</string>
     <string name="action_type_dns_lookup">DNS</string>
     <string name="action_type_cookie_harvest">COOKIES</string>
-    <string name="action_type_deep_link_visit">DEEP LINK</string>
+    <string name="action_type_deep_link_visit">LIEN PROFOND</string>
     <string name="action_type_fingerprint_rotate">EMPREINTE</string>
     <string name="action_type_ad_profile_import">IMPORT PUB</string>
 
@@ -160,6 +179,10 @@
     <string name="log_detail_type">Type</string>
     <string name="log_detail_category">Catégorie</string>
     <string name="log_detail_detail">Détail</string>
+    <string name="log_location_route">%1$s près de %2$s</string>
+    <string name="log_location_mode_walking">À pied</string>
+    <string name="log_location_mode_driving">En voiture</string>
+    <string name="log_location_mode_stationary">Immobile</string>
     <string name="log_detail_time">Heure</string>
     <string name="log_detail_status">État</string>
     <string name="log_detail_status_success">Succès</string>
@@ -196,7 +219,7 @@
     <string name="profession_engineer">Ingénieur·e</string>
     <string name="profession_healthcare">Personnel soignant</string>
     <string name="profession_legal">Droit / juridique</string>
-    <string name="profession_finance_prof">Business / finance</string>
+    <string name="profession_finance_prof">Affaires / finance</string>
     <string name="profession_retail">Vente / commerce</string>
     <string name="profession_trades">Métiers manuels</string>
     <string name="profession_creative">Secteur créatif</string>
@@ -255,7 +278,7 @@
     <string name="faq_q1_question">Pourquoi Fauxx s\'arrête-t-il parfois et affiche-t-il une notification « Appuie pour reprendre la protection » ?</string>
     <string name="faq_q1_answer">Android 14 et les versions ultérieures limitent le type de service d\'arrière-plan utilisé par Fauxx à 6 heures cumulées par tranche de 24 heures lorsque l\'application est en arrière-plan. Pour rester largement sous ce plafond, Fauxx s\'arrête volontairement un peu avant et affiche une notification de reprise en un appui, pour que tu puisses relancer la protection la prochaine fois que tu reprends ton téléphone.\n\nTu verras généralement cette notification :\n\n• Le matin si tu as configuré des heures calmes (par défaut 7 h – 23 h). Plutôt que d\'épuiser le budget quotidien en restant inactif la nuit, Fauxx s\'arrête à 23 h et réapparaît à 7 h avec une notification de reprise.\n• Après environ 5 heures de fonctionnement continu en arrière-plan. Fauxx s\'arrête tout seul à 5 h, avec une marge de sécurité d\'1 h sous la limite du système.\n• Après une longue pause sans Wi-Fi si l\'intensité en données mobiles est sur « Désactivé ». Les pauses de plus de 30 minutes, écran allumé, libèrent le créneau au lieu de tourner à vide.\n\nAppuyer sur la notification ouvre Fauxx et redémarre la protection. Rien n\'est perdu : tes paramètres, ton profil, ta persona et ton journal d\'actions sont conservés.</string>
     <string name="faq_webview_question">Pourquoi le tableau de bord dit-il que les sites peuvent savoir que le trafic vient de Fauxx ?</string>
-    <string name="faq_webview_answer">Le WebView d\'Android ajoute aux requêtes un en-tête X-Requested-With qui nomme l\'application : chaque site visité par Fauxx pourrait donc voir com.fauxx.full et écarter ce trafic. Fauxx vide cet en-tête, mais seulement si le WebView installé prend en charge deux fonctions, MULTI_PROFILE et CUSTOM_REQUEST_HEADERS. Vider n\'est pas supprimer : un X-Requested-With vide est toujours envoyé, et Chrome n\'en envoie jamais, donc les sites peuvent encore voir que le trafic vient du WebView d\'une application, mais pas que cette application est Fauxx. L\'avertissement indique votre WebView, sa version et les fonctions qui lui manquent.\n\nQuel WebView les a : WebView 151 a les deux, WebView 113 n\'en a aucune. La première version intermédiaire qui les a n\'est pas connue, donc une mise à jour peut faire disparaître l\'avertissement, ou non.\n\n• Avec Google Play : mettez à jour Android System WebView depuis Play (sur Android 8 et 9, le WebView est généralement Chrome : mettez donc Chrome à jour). Le bouton de l\'avertissement ouvre sa page Play. S\'il est déjà à jour, installer sa version Bêta ou Dev depuis Play et la choisir dans Options pour les développeurs > Implémentation WebView peut apporter ces fonctions plus tôt, sans garantie.\n• Le WebView de Google sans le Play Store (microG, ou Play désactivé) : il se met à jour depuis Google Play, donc une boutique compatible avec Play comme Aurora Store peut le mettre à jour.\n• Les autres WebView (téléphones dégooglisés, ROM personnalisées), par exemple com.android.webview ou celui de votre ROM : ils se mettent généralement à jour avec votre système ou votre ROM, ou depuis l\'endroit où ils ont été installés, comme la boutique de votre ROM ou un dépôt F-Droid. Certaines ROM permettent de choisir un autre WebView dans Options pour les développeurs > Implémentation WebView.\n\nPour tout WebView autre que celui de Google Play, le bouton de l\'avertissement ouvre les infos de l\'appli WebView pour voir sa version.\n\nFauxx continue de générer de l\'activité dans tous les cas : l\'avertissement concerne la facilité avec laquelle les sites peuvent repérer cette activité. Le DNS personnalisé a besoin d\'une autre fonction, PROXY_OVERRIDE. WebView 113 et 151 l\'ont tous les deux, et les Paramètres indiquent quand la vôtre ne l\'a pas.</string>
+    <string name="faq_webview_answer">Le WebView d\'Android ajoute aux requêtes un en-tête X-Requested-With qui nomme l\'application : chaque site visité par Fauxx pourrait donc voir com.fauxx.full et écarter ce trafic. Fauxx vide cet en-tête, mais seulement si le WebView installé prend en charge deux fonctions, MULTI_PROFILE et CUSTOM_REQUEST_HEADERS. Vider n\'est pas supprimer : un X-Requested-With vide est toujours envoyé, et Chrome n\'en envoie jamais, donc les sites peuvent encore voir que le trafic vient du WebView d\'une application, mais pas que cette application est Fauxx. Une sorte de requête fait exception : la requête préliminaire CORS, une requête OPTIONS que WebView envoie avant certaines requêtes d\'une page vers d\'autres sites. WebView la construit sans l\'en-tête vidé et y ajoute le nom du paquet : un site qui la reçoit voit donc toujours com.fauxx.full. Aucun réglage accessible à une application n\'y change rien dans les versions actuelles de WebView (ticket Chromium 422368112). L\'avertissement indique votre WebView, sa version et les fonctions qui lui manquent.\n\nQuel WebView les a : WebView 151 a les deux, WebView 113 n\'en a aucune. La première version intermédiaire qui les a n\'est pas connue, donc une mise à jour peut faire disparaître l\'avertissement, ou non.\n\n• Avec Google Play : mettez à jour Android System WebView depuis Play (sur Android 8 et 9, le WebView est généralement Chrome : mettez donc Chrome à jour). Le bouton de l\'avertissement ouvre sa page Play. S\'il est déjà à jour, installer sa version Bêta ou Dev depuis Play et la choisir dans Options pour les développeurs > Implémentation WebView peut apporter ces fonctions plus tôt, sans garantie.\n• Le WebView de Google sans le Play Store (microG, ou Play désactivé) : il se met à jour depuis Google Play, donc une boutique compatible avec Play comme Aurora Store peut le mettre à jour.\n• Les autres WebView (téléphones dégooglisés, ROM personnalisées), par exemple com.android.webview ou celui de votre ROM : ils se mettent généralement à jour avec votre système ou votre ROM, ou depuis l\'endroit où ils ont été installés, comme la boutique de votre ROM ou un dépôt F-Droid. Certaines ROM permettent de choisir un autre WebView dans Options pour les développeurs > Implémentation WebView.\n\nPour tout WebView autre que celui de Google Play, le bouton de l\'avertissement ouvre les infos de l\'appli WebView pour voir sa version.\n\nFauxx continue de générer de l\'activité dans tous les cas : l\'avertissement concerne la facilité avec laquelle les sites peuvent repérer cette activité. Le DNS personnalisé a besoin d\'une autre fonction, PROXY_OVERRIDE. WebView 113 et 151 l\'ont tous les deux, et les Paramètres indiquent quand la vôtre ne l\'a pas.</string>
     <string name="faq_q6_question">Pourquoi Fauxx en fait moins, ou rien, quand l\'écran est éteint ?</string>
     <string name="faq_q6_answer">Android économise la batterie en mettant le téléphone en veille quand l\'écran est éteint, et Fauxx doit faire avec :\n\n• Doze : après un moment écran éteint, Android retient le travail en arrière-plan et ne laisse les applications tourner que de temps en temps. Fauxx réveille le téléphone pour chaque action, mais en Doze profond Android limite la fréquence de ces réveils, donc les actions peuvent être plus espacées que d\'habitude.\n• Optimisation de la batterie : tant qu\'Android optimise Fauxx, il peut freiner l\'application bien davantage. Autorise l\'utilisation sans restriction en arrière-plan quand le tableau de bord le demande.\n• Limites des fabricants : Samsung, Xiaomi, Huawei, OnePlus et d\'autres mettent les applications en veille en plus d\'Android. Sur Samsung, règle l\'utilisation de la batterie de Fauxx sur Sans restriction et ajoute-la aux Applications jamais en veille (Applications jamais en veille automatique sur les versions récentes) dans Paramètres > Batterie > Limites d\'utilisation en arrière-plan. Si Samsung propose ensuite de mettre Fauxx en veille, refuse pour qu\'il continue de fonctionner. dontkillmyapp.com donne les étapes pour chaque marque.\n• Ton rythme quotidien : Fauxx apprend les heures où tu utilises ton téléphone et y place davantage d\'activité, entre la moitié et une fois et demie son rythme normal, pour que le bruit suive un schéma humain.\n• Une journée comme celle d\'une personne : Fauxx navigue par sessions entrecoupées de pauses, et, si les heures actives sont limitées, sa journée commence un moment après leur ouverture et s\'arrête un moment avant leur fin, chaque jour à une heure différente, monte progressivement au début et ralentit avant de s\'arrêter. Certains jours sont plus chargés que d\'autres. Il peut donc rester inactif une heure ou plus tout en gardant son rythme moyen sur la semaine. En intensité Élevée et Max les pauses sont rares, et Max garde le même rythme toute la journée.\n• Heures actives : en dehors de la plage d\'heures actives définie dans les Paramètres, Fauxx se met en pause exprès.\n\nFonctionner la nuit consomme de la batterie : chaque action réveille le téléphone, et en intensité Élevée cela peut arriver environ deux cents fois par heure. Une intensité Faible ou Moyenne, ou des heures actives qui s\'arrêtent au coucher, limitent ce coût.\n\nLe journal de débogage (Paramètres > Exporter les journaux de débogage) enregistre chaque pause avec sa raison et indique si le téléphone était en Doze.</string>
     <string name="faq_q4_question">Que signifie l\'« Activité synthétique » sur le tableau de bord ?</string>
@@ -362,6 +385,7 @@
     <string name="settings_battery_saver_title">Pause avec l\'économiseur de batterie</string>
     <string name="settings_battery_saver_description">S\'arrête tant que l\'économiseur de batterie d\'Android est activé et reprend dès qu\'il est désactivé.</string>
     <string name="settings_active_hours_title">Heures actives</string>
+    <string name="settings_active_hours_all_day">Toute la journée</string>
     <string name="settings_active_hours_start_label">Début</string>
     <string name="settings_active_hours_end_label">Fin</string>
     <string name="settings_active_hours_description">L\'activité est en pause en dehors de ces heures</string>
@@ -448,12 +472,12 @@
     <string name="sync_status_removed">%1$s supprimé</string>
     <string name="sync_status_no_peers">Aucun pair appairé vers qui envoyer.</string>
     <string name="sync_status_no_persona">Aucune persona locale à envoyer pour l\'instant.</string>
-    <string name="sync_status_push_result">Envoyé à %1$d pair(s) sur %2$d</string>
-    <string name="sync_status_push_result_failures">Envoyé à %1$d pair(s) sur %2$d ; aucune route vers %3$s</string>
+    <string name="sync_status_push_result">Envoyé à %1$d pair(s) sur %2$d. La réception n\'est pas confirmée : vérifiez sur l\'autre appareil.</string>
+    <string name="sync_status_push_result_failures">Envoyé à %1$d pair(s) sur %2$d ; aucune route vers %3$s. La réception n\'est pas confirmée : vérifiez sur l\'autre appareil.</string>
     <string name="sync_status_imported">Persona leurre %1$s importée (%2$s)</string>
     <string name="settings_version_info">Fauxx v%1$s (build %2$d)</string>
     <string name="settings_clear_dialog_title">Effacer toutes les données ?</string>
-    <string name="settings_clear_dialog_body">Cela supprimera définitivement :\n• Tous les journaux d\'actions\n• Ton profil démographique\n• Le cache des profils publicitaires\n• L\'historique des personas générés\n\nTous les paramètres seront réinitialisés à leurs valeurs par défaut. Le moteur s\'arrêtera. Une fois relancé, ses leurres seront façonnés uniquement par un persona synthétique, sans aucune donnée sur toi.\n\nCette action est irréversible.</string>
+    <string name="settings_clear_dialog_body">Cela supprimera définitivement :\n• Tous les journaux d\'actions\n• Ton profil démographique et les profils publicitaires importés\n• Tes propres recherches et sites\n• L\'historique des personas générés et les personas reçus d\'appareils appairés\n• Tes appareils appairés et la clé de synchronisation de cet appareil (il faudra les appairer à nouveau)\n\nTous les paramètres seront réinitialisés à leurs valeurs par défaut, et le moteur et la synchronisation LAN s\'arrêteront. Une fois relancé, ses leurres seront façonnés uniquement par un persona synthétique, sans aucune donnée sur toi.\n\nCette action est irréversible.</string>
     <string name="settings_clear_dialog_confirm">Tout effacer</string>
 
     <!-- Targeting screen — LLM-DRAFTED 2026-05-16, PENDING NATIVE-SPEAKER REVIEW -->
@@ -530,7 +554,8 @@
     <string name="targeting_scrape_dialog_body">Le scraper adversarial essaie de lire ce que Google et Facebook pensent savoir de toi, puis éloigne le bruit de ces centres d\'intérêt. Il vient de recevoir une liste vide, ce qui signifie généralement que le scraper n\'a pas de session connectée sur ces sites.\n\nÀ noter : le scraper de Fauxx a sa propre session de navigateur, distincte de Chrome/Brave/Firefox où tu es peut-être déjà connecté(e) — Android n\'autorise pas les applications à partager des cookies de connexion entre elles. Et Google/Facebook n\'autorisent pas non plus la connexion depuis un navigateur intégré dans une app, donc un bouton « se connecter ici » n\'est pas possible.\n\nLa Couche 2 est en cours de refonte pour importer ton profil publicitaire directement (via Google Takeout ou un bookmarklet de navigateur) afin qu\'elle n\'ait plus besoin de session en direct. En attendant, les Couches 1 et 3 fonctionnent toujours sans scraping.</string>
 
     <!-- Dashboard screen — LLM-DRAFTED 2026-05-16, PENDING NATIVE-SPEAKER REVIEW -->
-    <string name="dashboard_warning_notification_denied">Autorisation de notifications refusée — l\'indicateur d\'activité en arrière-plan est masqué. Accorde l\'autorisation de notifications dans les Paramètres pour voir la notification de statut.</string>
+    <string name="dashboard_notifications_off">Les notifications sont désactivées : Fauxx ne peut ni afficher son état ni vous proposer de le relancer après un redémarrage.</string>
+    <string name="dashboard_notifications_turn_on">Activer</string>
     <string name="dashboard_warning_action_open_settings">Ouvrir les paramètres</string>
     <string name="dashboard_warning_battery_optimized">L\'optimisation de la batterie d\'Android limite Fauxx. Quand l\'écran est éteint, Android peut beaucoup espacer son activité. Autorise l\'utilisation sans restriction en arrière-plan pour que le moteur garde son rythme.</string>
     <string name="dashboard_warning_action_allow">Autoriser</string>
@@ -580,6 +605,7 @@
     <string name="log_export_option_share_description">Envoyer par e-mail, Slack ou une autre app</string>
     <string name="log_export_option_save">Enregistrer sur l\'appareil</string>
     <string name="log_export_option_save_description">Enregistre dans le dossier Téléchargements</string>
+    <string name="log_export_option_save_description_picker">Choisissez où l\'enregistrer</string>
     <string name="log_export_option_copy">Copier dans le presse-papiers</string>
     <string name="log_export_option_copy_description">Copier le texte complet du journal</string>
     <string name="log_export_toast_crash_report_ready">Rapport de plantage prêt — vérifie et envoie</string>
@@ -588,7 +614,7 @@
     <string name="log_export_toast_no_browser_issue_tracker">Aucun navigateur trouvé pour ouvrir le gestionnaire de tickets</string>
     <string name="log_export_share_text">Fauxx %s — consulte le fichier joint.</string>
     <string name="log_export_toast_no_sharing_app">Aucune app de partage trouvée</string>
-    <string name="log_export_toast_save_requires_android_10">L\'enregistrement dans Téléchargements nécessite Android 10 ou version ultérieure</string>
+    <string name="log_export_toast_saved">Enregistré : %s</string>
     <string name="log_export_toast_saved_to_downloads">Enregistré dans Téléchargements/%s</string>
     <string name="log_export_toast_save_failed">Impossible d\'enregistrer le fichier</string>
     <string name="log_export_toast_copied_to_clipboard">Copié dans le presse-papiers</string>

@@ -764,6 +764,11 @@ class PoisonEngine @Inject constructor(
         }
     }
 
+    /** Suspends until the module teardown of the latest [stop] has finished. */
+    suspend fun awaitTeardown() {
+        teardownJob?.join()
+    }
+
     /**
      * Cancel the engine's coroutine scope entirely. Call from service [onDestroy]
      * to ensure no leaked coroutines survive process cleanup.
@@ -1705,19 +1710,8 @@ class PoisonEngine @Inject constructor(
      * the next active window after a quiet-hours pause.
      */
     @VisibleForTesting
-    internal fun nextAllowedHoursStartMs(currentProfile: PoisonProfile, nowMs: Long): Long {
-        val target = Calendar.getInstance().apply {
-            timeInMillis = nowMs
-            set(Calendar.HOUR_OF_DAY, currentProfile.allowedHoursStart)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        if (target.timeInMillis <= nowMs) {
-            target.add(Calendar.DAY_OF_MONTH, 1)
-        }
-        return target.timeInMillis
-    }
+    internal fun nextAllowedHoursStartMs(currentProfile: PoisonProfile, nowMs: Long): Long =
+        AllowedHours.nextStartMs(nowMs, currentProfile.allowedHoursStart)
 
     /**
      * Verifies that critical asset data loaded successfully.

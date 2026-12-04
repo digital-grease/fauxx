@@ -44,12 +44,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.fauxx.R
+import com.fauxx.ui.format.displayDetail
+import com.fauxx.ui.components.ScreenHeader
 import com.fauxx.data.db.ActionLogEntity
 import com.fauxx.data.db.LogMetadata
 import com.fauxx.data.model.ActionType
@@ -111,24 +114,10 @@ fun LogScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Header. Top padding 4dp matches the global overlay (NavGraph.kt) so the download
-        // IconButton and the overlay icons share a vertical baseline. End padding must clear the
-        // global top-right overlay, which is now TWO 48dp IconButtons (language picker + help) plus
-        // the Row's 4dp padding ~= 100dp; 104dp keeps the Download button out from under them.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 4.dp, end = 104.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        ScreenHeader(
+            title = stringResource(R.string.log_screen_title),
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
         ) {
-            Text(
-                text = stringResource(R.string.log_screen_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
             IconButton(onClick = { showExportMenu = true }) {
                 Icon(Icons.Default.Download, stringResource(R.string.log_export_content_desc))
                 DropdownMenu(
@@ -261,7 +250,7 @@ private fun LogEntryRow(entry: ActionLogEntity, onShare: (ActionLogEntity) -> Un
                 if (!expanded) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = entry.detail.removePrefix("[${entry.category}] ").take(40),
+                        text = entry.displayDetail(LocalResources.current).take(40),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -281,7 +270,7 @@ private fun LogEntryRow(entry: ActionLogEntity, onShare: (ActionLogEntity) -> Un
                     Spacer(Modifier.height(8.dp))
                     DetailRow(stringResource(R.string.log_detail_type), stringResource(entry.actionType.displayNameRes()))
                     DetailRow(stringResource(R.string.log_detail_category), stringResource(entry.category.displayNameRes()))
-                    DetailRow(stringResource(R.string.log_detail_detail), entry.detail.removePrefix("[${entry.category}] "))
+                    DetailRow(stringResource(R.string.log_detail_detail), entry.displayDetail(LocalResources.current))
                     DetailRow(stringResource(R.string.log_detail_time), FULL_DATE_FORMAT.format(Date(entry.timestamp)))
                     // Richer per-action metadata (issue #73): page title, cookie/resource counts,
                     // resolved IPs, engine, route summary, UA — whatever the module captured.

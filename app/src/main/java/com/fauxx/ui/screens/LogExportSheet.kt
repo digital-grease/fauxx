@@ -11,6 +11,8 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,6 +61,16 @@ fun LogExportSheet(
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState()
+    val saveFailed = stringResource(R.string.log_export_toast_save_failed)
+    // Below Android 10 there is no MediaStore Downloads collection, so the system file picker
+    // (ACTION_CREATE_DOCUMENT, Android 4.4+) chooses where the file goes. The sheet stays open
+    // until it returns, or its result would reach a launcher that no longer exists.
+    val createDocument = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) writeToDocument(context, uri, content, fileName)
+        onDismiss()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -107,10 +119,20 @@ fun LogExportSheet(
             ExportOption(
                 icon = { Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(24.dp)) },
                 label = stringResource(R.string.log_export_option_save),
-                description = stringResource(R.string.log_export_option_save_description),
+                description = stringResource(
+                    if (savesToDownloads()) R.string.log_export_option_save_description
+                    else R.string.log_export_option_save_description_picker
+                ),
                 onClick = {
-                    saveToDownloads(context, content, fileName)
-                    onDismiss()
+                    if (savesToDownloads()) {
+                        saveToDownloads(context, content, fileName)
+                        onDismiss()
+                    } else {
+                        runCatching { createDocument.launch(fileName) }.onFailure {
+                            Toast.makeText(context, saveFailed, Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                        }
+                    }
                 }
             )
 
@@ -225,11 +247,24 @@ private fun shareViaIntent(context: Context, content: String, fileName: String, 
     }
 }
 
-private fun saveToDownloads(context: Context, content: String, fileName: String) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-        Toast.makeText(context, context.getString(R.string.log_export_toast_save_requires_android_10), Toast.LENGTH_SHORT).show()
-        return
+/** Android 10+ saves straight to Downloads; below it the user picks a place. */
+private fun savesToDownloads(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+/** Write the export to a document the user picked. */
+internal fun writeToDocument(context: Context, uri: Uri, content: String, fileName: String) {
+    val written = runCatching {
+        context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) } != null
+    }.getOrDefault(false)
+    val message = if (written) {
+        context.getString(R.string.log_export_toast_saved, fileName)
+    } else {
+        context.getString(R.string.log_export_toast_save_failed)
     }
+    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+}
+
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+private fun saveToDownloads(context: Context, content: String, fileName: String) {
     val values = ContentValues().apply {
         put(MediaStore.Downloads.DISPLAY_NAME, fileName)
         put(MediaStore.Downloads.MIME_TYPE, "text/plain")

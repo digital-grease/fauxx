@@ -62,6 +62,16 @@ object AllowedHours {
         return atHour(nowMs, end, daysAhead) - nowMs
     }
 
+    /**
+     * The next time the window opens: today's [start]:00 if it is still ahead of [nowMs],
+     * otherwise tomorrow's. Used for the quiet-hours resume, by the engine at the close and by
+     * [com.fauxx.service.BootReceiver] after a reboot outside the window.
+     */
+    fun nextStartMs(nowMs: Long, start: Int): Long {
+        val today = atHour(nowMs, start, 0)
+        return if (today > nowMs) today else atHour(nowMs, start, 1)
+    }
+
     private fun hourOf(nowMs: Long): Int =
         Calendar.getInstance().apply { timeInMillis = nowMs }.get(Calendar.HOUR_OF_DAY)
 

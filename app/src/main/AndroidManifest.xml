@@ -156,19 +156,6 @@
                 tools:node="remove" />
         </provider>
 
-        <!-- AppCompat per-app-language backport (Android 12 and below). Holds the
-             selected app locale across process restarts. enabled=false because the
-             service is never actually started — it exists so the AppCompat library
-             can read its meta-data. -->
-        <service
-            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
-            android:enabled="false"
-            android:exported="false">
-            <meta-data
-                android:name="autoStoreLocales"
-                android:value="true" />
-        </service>
-
         <!-- Safe Browsing disabled app-wide. The app's only WebViews are the phantom pool,
              which would otherwise disclose every synthetic destination (including SERP URLs,
              now that search routes through it) to Google Safe Browsing in real time. The pool
