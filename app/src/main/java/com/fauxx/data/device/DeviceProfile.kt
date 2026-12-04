@@ -1,5 +1,7 @@
 package com.fauxx.data.device
 
+import androidx.annotation.Keep
+
 /**
  * Device form factor. A persona owns one [MOBILE] identity (emitted by the phone over the System
  * WebView's Android-Chromium TLS) and one [DESKTOP] identity (emitted by the desktop companion over
@@ -8,7 +10,11 @@ package com.fauxx.data.device
  */
 enum class FormFactor { MOBILE, DESKTOP }
 
-/** A Sec-CH-UA / `navigator.userAgentData` brand entry. */
+/**
+ * A Sec-CH-UA / `navigator.userAgentData` brand entry. @Keep: Gson reads it by field name from
+ * `device_templates.json` (see [DeviceTemplate]).
+ */
+@Keep
 data class Brand(val name: String, val version: String)
 
 /**

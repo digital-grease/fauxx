@@ -140,7 +140,7 @@ private const val BUDGET_REPLAY_MS = 24 * 60 * 60 * 1000L
  */
 private const val CLOSE_GUARD_MS = 2 * 60 * 1000L
 
-/** How far past the close a wait in the close guard runs, so the next pass sees the window shut. */
+/** How far past the close a wait that reaches the close runs, so the next pass sees the window shut. */
 private const val CLOSE_GUARD_SLACK_MS = 1_000L
 
 /** Delay when rate limit is hit before rechecking. */
@@ -224,8 +224,11 @@ sealed class PauseDecision {
 /**
  * Core orchestrator for the Fauxx privacy poisoning engine.
  *
- * Reads [PoisonProfile], dispatches work to enabled module executors, manages scheduling via
- * Poisson-distributed timers, and respects battery/wifi/time constraints.
+ * Reads [PoisonProfile], dispatches work to enabled module executors, and respects battery, network
+ * and time constraints. The pacer ([ActionPacer], in production the session scheduler) decides when
+ * each action runs: in sessions separated by breaks, inside the allowed hours, along a day shaped
+ * like a person's (a wake time, a ramp, a wind-down and a bedtime). Outside the allowed hours the
+ * engine resigns and is resumed when they open again.
  *
  * All actions are logged to Room via [ActionLogDao] before execution (write-ahead logging).
  */
@@ -448,7 +451,8 @@ class PoisonEngine @Inject constructor(
     /**
      * Sliding window of logged action timestamps (epoch ms), failed ones included, for the hourly
      * ceiling ([HOURLY_CEILING_FACTOR] times the rate). Rebuilt from the action log when a run
-     * starts, and pruned of entries older than [RATE_LIMIT_WINDOW_MS] on each check.
+     * starts, and pruned on each check of entries older than [RATE_LIMIT_WINDOW_MS] and of entries
+     * dated after now, which a clock set back leaves behind.
      */
     private val recentActionTimestamps = java.util.concurrent.ConcurrentLinkedQueue<Long>()
 
@@ -706,6 +710,10 @@ class PoisonEngine @Inject constructor(
      * the past hour's logged actions and the pacer replays the day's into its budget, so stopping
      * and starting the engine cannot hand out a fresh allowance. A failed action counts like any
      * other. If the log cannot be read, both start empty.
+     *
+     * Rows dated after now are left out of the ceiling, as the budget's replay leaves them out: they
+     * come from a clock that was set forward and then corrected, and kept, they would hold the
+     * ceiling shut until the clock caught up with them, across restarts.
      */
     private suspend fun startPacing(savedProfile: PoisonProfile) {
         val now = clock.currentTimeMillis()
@@ -718,7 +726,8 @@ class PoisonEngine @Inject constructor(
             emptyList()
         }
         recentActionTimestamps.clear()
-        logged.filter { it > now - RATE_LIMIT_WINDOW_MS }.sorted().forEach { recentActionTimestamps.add(it) }
+        logged.filter { it > now - RATE_LIMIT_WINDOW_MS && it <= now }.sorted()
+            .forEach { recentActionTimestamps.add(it) }
         val rate = (effectiveIntensity(savedProfile) ?: savedProfile.intensity).actionsPerHour
         pacer.startRun(now, rate, savedProfile.allowedHoursStart, savedProfile.allowedHoursEnd, logged)
     }
@@ -1007,6 +1016,11 @@ class PoisonEngine @Inject constructor(
             while (recentActionTimestamps.peek()?.let { it < cutoff } == true) {
                 recentActionTimestamps.poll()
             }
+            // An action dated after now was logged before the clock was set back. Kept, it would
+            // hold the ceiling shut until the clock caught up with it.
+            if (recentActionTimestamps.any { it > rateLimitNow }) {
+                recentActionTimestamps.removeIf { it > rateLimitNow }
+            }
             val hourlyCeiling = activeIntensity.actionsPerHour * HOURLY_CEILING_FACTOR
             if (recentActionTimestamps.size >= hourlyCeiling) {
                 _engineState.value = EngineState.PAUSED_RATE_LIMIT
@@ -1192,6 +1206,21 @@ class PoisonEngine @Inject constructor(
         listOf(p.allowedHoursStart, p.allowedHoursEnd, p.intensity, p.mobileIntensity, p.chargingIntensity)
 
     /**
+     * [totalMs], cut to end [CLOSE_GUARD_SLACK_MS] after the allowed hours close; 0 when they are
+     * closed already; unchanged in an all-day window, which never closes. The pacer's waits may run
+     * past the close (after the persona's bedtime, its wait runs to the window's next opening), and
+     * the engine's own waits (the hourly ceiling's drain, a backoff) are not drawn with the close in
+     * mind, so the cut is made here, where every wait goes through.
+     */
+    private fun untilCloseOrNow(totalMs: Long): Long {
+        val p = profile.getProfile()
+        if (AllowedHours.isAllDay(p.allowedHoursStart, p.allowedHoursEnd)) return totalMs
+        val untilClose = AllowedHours.msUntilClose(clock.currentTimeMillis(), p.allowedHoursStart, p.allowedHoursEnd)
+            ?: return 0L
+        return minOf(totalMs, untilClose + CLOSE_GUARD_SLACK_MS)
+    }
+
+    /**
      * The module for the next action. Evenly among [available], except that the pacer decides how
      * likely a search is: it puts at most one search in a burst, at its start (#322), since a person
      * searches and then reads rather than searching again every few seconds.
@@ -1207,9 +1236,16 @@ class PoisonEngine @Inject constructor(
      * profile and re-checking constraints between chunks. Returns early when a constraint
      * trips so the main loop's pause/resign handling reacts within a minute instead of
      * after the full inter-action delay, which can legitimately reach tens of minutes at
-     * LOW intensity — and reached 9-21 hours when issue #124 made the scheduler return a
+     * LOW intensity, and reached 9-21 hours when issue #124 made the scheduler return a
      * quiet-hours-sized delay the engine slept through while reporting ACTIVE. The chunk
-     * sum equals [totalMs] exactly when nothing trips, so the Poisson pacing is preserved.
+     * sum equals [totalMs] exactly when nothing trips, so the pacer's waits are kept as drawn.
+     *
+     * No wait runs past the end of the allowed hours: it is cut to end [CLOSE_GUARD_SLACK_MS] after
+     * the close ([untilCloseOrNow]), so the next pass finds the window shut and resigns, with the
+     * resume set for the window's next opening. The checks between chunks do not run while the CPU
+     * sleeps, so before, a break or a wait for the budget that straddled the close ran on to its
+     * alarm, often an hour later and sometimes into the next morning, with the engine still
+     * reporting itself active.
      */
     private suspend fun sleepRespectingConstraints(
         totalMs: Long,
@@ -1239,8 +1275,10 @@ class PoisonEngine @Inject constructor(
     ) {
         // No wait: keep holding the lock straight into the next action. Releasing here, with no
         // alarm set, would let the CPU suspend mid-loop at HIGH intensity, where the gap is often
-        // shorter than the action (#335).
-        if (totalMs <= 0) return
+        // shorter than the action (#335). A window that has already closed ends the wait at once,
+        // and the next pass resigns.
+        val waitMs = untilCloseOrNow(totalMs)
+        if (waitMs <= 0) return
         // Nothing to do until the next action; let the CPU sleep (#335).
         releaseLock(s)
         // Coroutine delays run on a clock that stops while the CPU is suspended, so with the
@@ -1253,8 +1291,8 @@ class PoisonEngine @Inject constructor(
         // AFTER a wait. A wakeup that ends a wait before the deadline means the alarm fired early,
         // so it is set again and the wait goes on; past [MAX_EARLY_WAKES] the rest of this sleep
         // stops trusting the wake source and uses plain delays.
-        var deadline = clock.elapsedRealtime() + totalMs
-        var target = totalMs
+        var deadline = clock.elapsedRealtime() + waitMs
+        var target = waitMs
         var drawnAt = redrawOnBoostFrom
         var chargingSeen = if (watchCharging || redrawOnBoostFrom != null) chargingChanges.value else null
         scheduleWakeup(s, deadline)

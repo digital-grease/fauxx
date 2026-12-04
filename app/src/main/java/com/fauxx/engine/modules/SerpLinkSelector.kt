@@ -93,15 +93,18 @@ object SerpLinkSelector {
             "if(h&&h.indexOf('http')===0){a.push(h);}}return JSON.stringify(a);})()"
 
     /**
-     * Like [COLLECT_LINKS_JS], with each link's text (or its label, or its title), at most 200
-     * characters: `[{"h": href, "t": text}, ...]`. Browsing on reads it, since a shop's menu
-     * often links a department by number, and only its text says what it is (#322 item 7).
+     * Like [COLLECT_LINKS_JS], with each link's text, label and title together, at most 200
+     * characters: `[{"h": href, "t": text}, ...]`. Browsing on and search clicks read it, since a
+     * shop's menu often links a department by number, and only its words say what it is; a title
+     * can name it where the visible text does not ("0 a 3 meses", titled "Juguetes bebé")
+     * (#322 item 7).
      */
     const val COLLECT_LINKS_WITH_TEXT_JS =
         "(function(){var a=[];var l=document.links;" +
             "for(var i=0;i<l.length&&a.length<60;i++){var h=l[i].href;" +
-            "if(h&&h.indexOf('http')===0){var t=(l[i].innerText||l[i].getAttribute('aria-label')||" +
-            "l[i].title||'');a.push({h:h,t:t.replace(/\\s+/g,' ').trim().substring(0,200)});}}" +
+            "if(h&&h.indexOf('http')===0){var t=[l[i].innerText,l[i].getAttribute('aria-label')," +
+            "l[i].title].filter(function(x){return x;}).join(' ');" +
+            "a.push({h:h,t:t.replace(/\\s+/g,' ').trim().substring(0,200)});}}" +
             "return JSON.stringify(a);})()"
 
     /** A link on a page and its text. */

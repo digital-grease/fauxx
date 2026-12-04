@@ -164,6 +164,22 @@ class StreamShapeTest {
     }
 
     @Test
+    fun `day ends are measured to the window closing`() {
+        val shape = measure(
+            listOf(
+                page(at(0, 21, 0), "https://a.com/"),
+                page(at(0, 22, 58, 30), "https://a.com/"),
+                page(at(1, 20, 0), "https://a.com/"),
+                page(at(1, 22, 30), "https://a.com/"),
+            ),
+            days = 2,
+        )
+        assertEquals("one of two days ends within three minutes of 23:00", 0.5, shape.daysEndingAtTheClose, 1e-9)
+        // 1.5 and 30 minutes: nearest-rank median is 1.5.
+        assertEquals(1.5, shape.lastLoadMinutesBeforeCloseMedian, 1e-9)
+    }
+
+    @Test
     fun `weekend ratio compares mean daily volume`() {
         // Day 5 is Saturday 2026-01-10.
         val events = (0 until 7).flatMap { day ->

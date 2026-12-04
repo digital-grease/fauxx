@@ -53,7 +53,8 @@ class LandingPagesTest {
             "https://shop.example/c/camping-tents",
             "https://shop.example/unisex-hoodies",
             "https://shop.example/graphics-cards/amd-radeon-rx-7600",
-            "https://shop.example/tools/hot-glue-gun",
+            // Whole words only: "gun" is listed (#322 review), IKEA's Gunnared fabric is not it.
+            "https://shop.example/furniture/kivik-sofa-gunnared-beige",
             "https://shop.example/paris-travel-guide-book",
             "https://shop.example/kids/toys/lego",
             // Credit cards and mortgages are curated landing pages; only credit repair is out.
@@ -77,7 +78,7 @@ class LandingPagesTest {
         )
         for (text in sensitive) assertTrue(text, SensitivePurchases.mentionsText(text))
         val fine = listOf(
-            "Kitchen & Dining", "Camping & Hiking", "Video Games", "AMD Radeon RX 7600", "Hot glue gun",
+            "Kitchen & Dining", "Camping & Hiking", "Video Games", "AMD Radeon RX 7600", "Gundam", "Ginger",
             "Tarjetas de crédito", "Crédito hipotecario", "Prêt-à-porter", "Электроника", "Спорт и отдых", "",
         )
         for (text in fine) assertFalse(text, SensitivePurchases.mentionsText(text))

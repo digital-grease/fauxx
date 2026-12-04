@@ -41,13 +41,20 @@ fun interface AccrualPace {
  * - **Day shape:** inside the allowed hours, nothing until the day's wake time ([wakeDelayMs]:
  *   the persona's [SessionHabits.wakeDelayMs] after the window opens, give or take a different
  *   amount each day, [WAKE_JITTER_SD_MS]), a linear ramp ([SessionHabits.rampMs]),
- *   a plateau, and a linear wind-down ([SessionHabits.windDownMs]) to the window's end, skipped on
- *   late nights ([SessionHabits.lateNightChance]). The plateau is set so the day's total is the day
- *   factor times the rate times the window's length, up to [MAX_PLATEAU] times the rate, under
- *   the engine's hourly ceiling.
+ *   a plateau, a linear wind-down ([SessionHabits.windDownMs]) to the day's bedtime, skipped on
+ *   late nights ([SessionHabits.lateNightChance]), and nothing from the bedtime to the window's
+ *   end. The plateau is set so the day's total is the day factor times the rate times the window's
+ *   length, up to [MAX_PLATEAU] times the rate, under the engine's hourly ceiling.
+ * - **Bedtime:** the persona's [SessionHabits.bedtimeLeadMs] before the window closes, longer or
+ *   shorter each day ([bedtimeLeadMs], [BEDTIME_SPREAD]), and never after the close. After it
+ *   the scheduler starts no session, a session still running ends with its current burst, and
+ *   what is still saved goes unspent ([bedtimeMs]). Before, the day ran on until the window
+ *   closed: the wind-down only slowed saving, so sessions started late in the evening on up to an
+ *   hour's savings and ran until the engine's close guard stopped them, and many days ended
+ *   within minutes of the close.
  *
- * Outside the allowed hours nothing accrues. A window that is all day has no shape, only the day
- * factor of each local day.
+ * Outside the allowed hours nothing accrues. A window that is all day has no shape and no bedtime,
+ * only the day factor of each local day.
  */
 object DailyRhythm {
 
@@ -58,7 +65,7 @@ object DailyRhythm {
     /** Highest accrual on the plateau, as a multiple of the rate; the engine's hourly ceiling is 2. */
     const val MAX_PLATEAU = 1.8
 
-    /** Wake, ramp and wind-down together take at most this share of the window. */
+    /** Wake, ramp, wind-down and the time after bedtime together take at most this share of the window. */
     private const val MAX_SHAPED_SHARE = 0.6
 
     /**
@@ -67,6 +74,13 @@ object DailyRhythm {
      * person does.
      */
     const val WAKE_JITTER_SD_MS = 45L * 60 * 1000
+
+    /**
+     * Day-to-day spread of the bedtime: the lognormal sigma of the factor on the persona's lead,
+     * whose median is 1. A lognormal lead is never zero and is rarely near it, so the day ends
+     * before the window closes without days piling up at the close.
+     */
+    const val BEDTIME_SPREAD = 0.5
 
     private const val DOMAIN = "rhythm"
 
@@ -128,25 +142,51 @@ object DailyRhythm {
         return abs(habits.wakeDelayMs + WAKE_JITTER_SD_MS * z).toLong()
     }
 
+    /**
+     * How long before the window closes [epochDay]'s day ends for [habits]: the persona's
+     * [SessionHabits.bedtimeLeadMs] times a lognormal factor with sigma [BEDTIME_SPREAD] and median 1.
+     * Always above zero, so the bedtime is never after the close. Flat habits have none.
+     */
+    fun bedtimeLeadMs(habits: SessionHabits, epochDay: Long): Long {
+        if (habits.isFlat() || habits.bedtimeLeadMs <= 0L) return 0L
+        val u1 = (DeviceDeriver.pick(habits.key, "$DOMAIN:bed:$epochDay:a", 0, 1_000_000) + 0.5) / 1_000_000
+        val u2 = (DeviceDeriver.pick(habits.key, "$DOMAIN:bed:$epochDay:b", 0, 1_000_000) + 0.5) / 1_000_000
+        val z = sqrt(-2.0 * ln(u1)) * cos(2.0 * PI * u2)
+        return (habits.bedtimeLeadMs * exp(BEDTIME_SPREAD * z)).toLong()
+    }
+
+    /**
+     * When the persona's day ends in the allowed-hours window that contains [timeMs]: the scheduler
+     * starts no session after it, and a session still running then ends with its current burst.
+     * Null when [timeMs] is outside the window, the window is all day, or the habits are flat (no
+     * day shape). Matches the shape [pace] accrues along, including the shrinking of a short window.
+     */
+    fun bedtimeMs(habits: SessionHabits, timeMs: Long, allowedStart: Int, allowedEnd: Int): Long? {
+        if (habits.isFlat() || AllowedHours.isAllDay(allowedStart, allowedEnd)) return null
+        val start = AllowedHours.windowStartMs(timeMs, allowedStart, allowedEnd) ?: return null
+        val end = timeMs + (AllowedHours.msUntilClose(timeMs, allowedStart, allowedEnd) ?: return null)
+        return DayPlan.of(habits, start, end).bedtime
+    }
+
     /** Whether [epochDay] is one of the persona's late nights, with no wind-down. */
     fun isLateNight(habits: SessionHabits, epochDay: Long): Boolean =
         DeviceDeriver.pick(habits.key, "$DOMAIN:late:$epochDay", 0, 1_000) < habits.lateNightChance * 1_000
 
-    /** One window instance's shape. */
+    /** One window instance's shape. [bedtime] is when the day ends, at or before the window closes. */
     private class DayPlan(
         private val start: Long,
-        private val end: Long,
         private val wake: Long,
         private val ramp: Long,
         private val windDown: Long,
+        val bedtime: Long,
         private val plateau: Double,
     ) {
         fun at(t: Long): Double {
             val awake = start + wake
             return plateau * when {
-                t < awake || t >= end -> 0.0
+                t < awake || t >= bedtime -> 0.0
                 t < awake + ramp -> (t - awake).toDouble() / ramp
-                windDown > 0 && t >= end - windDown -> (end - t).toDouble() / windDown
+                windDown > 0 && t >= bedtime - windDown -> (bedtime - t).toDouble() / windDown
                 else -> 1.0
             }
         }
@@ -159,15 +199,17 @@ object DailyRhythm {
                 var wake = wakeDelayMs(habits, day)
                 var ramp = habits.rampMs
                 var windDown = if (late) 0L else habits.windDownMs
-                val shaped = wake + ramp + windDown
+                var lead = bedtimeLeadMs(habits, day)
+                val shaped = wake + ramp + windDown + lead
                 val room = (length * MAX_SHAPED_SHARE).toLong()
                 if (shaped > room) {
                     val f = room.toDouble() / shaped
                     wake = (wake * f).toLong(); ramp = (ramp * f).toLong(); windDown = (windDown * f).toLong()
+                    lead = (lead * f).toLong()
                 }
-                val effective = length - wake - ramp / 2.0 - windDown / 2.0
+                val effective = length - wake - ramp / 2.0 - windDown / 2.0 - lead
                 val plateau = (dayFactor(habits, day) * length / effective).coerceAtMost(MAX_PLATEAU)
-                return DayPlan(start, end, wake, ramp, windDown, plateau)
+                return DayPlan(start, wake, ramp, windDown, end - lead, plateau)
             }
         }
     }
@@ -187,5 +229,6 @@ object DailyRhythm {
     }
 
     private fun SessionHabits.isFlat(): Boolean =
-        wakeDelayMs == 0L && rampMs == 0L && windDownMs == 0L && dailySpread == 0.0 && weekendRatio == 1.0
+        wakeDelayMs == 0L && rampMs == 0L && windDownMs == 0L && bedtimeLeadMs == 0L &&
+            dailySpread == 0.0 && weekendRatio == 1.0
 }

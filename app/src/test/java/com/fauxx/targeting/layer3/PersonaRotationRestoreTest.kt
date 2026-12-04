@@ -7,6 +7,7 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -122,12 +123,20 @@ class PersonaRotationRestoreTest {
         }
     }
 
+    /** [persona] as an automatic rotation stores it: marked as phasing in. */
+    private fun phasingIn(persona: SyntheticPersona, id: Long = persona.createdAt): PersonaHistoryEntity =
+        PersonaHistoryEntity(
+            id = id,
+            personaJson = gson.toJsonTree(persona).asJsonObject.apply { addProperty("phasingIn", true) }.toString(),
+            createdAt = persona.createdAt,
+        )
+
     @Test
     fun `a restart keeps phasing out the persona an automatic rotation replaced`() = runTest {
         val now = System.currentTimeMillis()
         val old = persona("Old Olga", 0).copy(createdAt = now - 41 * dayMs, activeUntil = now - dayMs - 60_000)
         val current = persona("New Nora", 0).copy(createdAt = now - dayMs, activeUntil = now + 59 * dayMs)
-        val layer = restarted(listOf(entry(current), entry(old)))
+        val layer = restarted(listOf(phasingIn(current), entry(old)))
         assertEquals(setOf("New Nora", "Old Olga"), layer.livePersonaIds())
         val lagged = PersonaChannel.entries.filter { layer.adoptionLagMs(current, it) > dayMs + 60_000 }
         val adopted = PersonaChannel.entries.filter { layer.adoptionLagMs(current, it) < dayMs - 60_000 }
@@ -181,7 +190,52 @@ class PersonaRotationRestoreTest {
     }
 
     @Test
-    fun `Rotate Now and an adoption are stored as adopted at once, an automatic rotation is not`() = runTest {
+    fun `the first start after upgrading from v0_9_3 does not move channels back to the previous persona`() = runTest {
+        // v0.9.3 stored no mark, and every restart had already moved all channels to the current
+        // persona, so an unmarked entry counts as adopted at once whatever its timestamps say.
+        val now = System.currentTimeMillis()
+        val old = persona("Old Olga", 0).copy(createdAt = now - 41 * dayMs, activeUntil = now - dayMs - 60_000)
+        val current = persona("New Nora", 0).copy(createdAt = now - dayMs, activeUntil = now + 59 * dayMs)
+        val layer = restarted(listOf(entry(current), entry(old)))
+        assertEquals(setOf("New Nora"), layer.livePersonaIds())
+        for (channel in PersonaChannel.entries) assertEquals(channel.name, "New Nora", layer.personaForChannel(channel)?.name)
+    }
+
+    @Test
+    fun `a replaced persona does not come back when the one that replaced it expires`() = runTest {
+        // Rotate Now replaced Anna with Cleo; Cleo has now expired while Anna's own lifetime has
+        // not. A restart rotates, phasing Cleo out, and never makes Anna current again.
+        val now = System.currentTimeMillis()
+        val anna = persona("Anna", 0).copy(createdAt = now - 20 * dayMs, activeUntil = now + 40 * dayMs)
+        val cleo = persona("Cleo", 0).copy(createdAt = now - 15 * dayMs, activeUntil = now - 60_000)
+        val fresh = persona("Fresh Finn", 50 * dayMs)
+        val layer = restarted(listOf(entry(cleo), entry(anna)), next = fresh)
+        assertEquals(setOf("Fresh Finn", "Cleo"), layer.livePersonaIds())
+        assertNull(layer.restoreMostRecentActivePersona())
+    }
+
+    @Test
+    fun `a rotation long after the last persona expired is stored adopted at once, so a restart stays clean`() = runTest {
+        val stored = mutableListOf<PersonaHistoryEntity>()
+        val now = System.currentTimeMillis()
+        val longGone = persona("Old Olga", 0).copy(createdAt = now - 100 * dayMs, activeUntil = now - 60 * dayMs)
+        val dao: PersonaHistoryDao = mockk(relaxed = true) {
+            coEvery { getRecentByInsertOrder(any()) } answers { stored.reversed() + entry(longGone) }
+            coEvery { insert(capture(stored)) } returns Unit
+        }
+        coEvery { generator.generate(any()) } returns persona("New Nora", 50 * dayMs)
+        PersonaRotationLayer(generator, dao).ensureActivePersonaInternal()
+        assertEquals(1, stored.size)
+        assertFalse(com.google.gson.JsonParser.parseString(stored.single().personaJson).asJsonObject.has("phasingIn"))
+        val restartedLayer = PersonaRotationLayer(generator, dao).apply {
+            ensureActivePersonaInternal()
+            setEnabled(true)
+        }
+        assertEquals(setOf("New Nora"), restartedLayer.livePersonaIds())
+    }
+
+    @Test
+    fun `only an automatic rotation that phases a persona out is marked as phasing in`() = runTest {
         val stored = mutableListOf<PersonaHistoryEntity>()
         val dao: PersonaHistoryDao = mockk(relaxed = true) {
             coEvery { insert(capture(stored)) } returns Unit
@@ -191,8 +245,8 @@ class PersonaRotationRestoreTest {
         layer.rotatePersonaInternal(immediateAdoption = true)
         layer.rotatePersonaInternal()
         layer.adoptSyncedPersonaInternal(persona("Synced Sam", 50 * dayMs))
-        val marks = stored.map { com.google.gson.JsonParser.parseString(it.personaJson).asJsonObject.has("adoptedAtOnce") }
-        assertEquals(listOf(true, false, true), marks)
+        val marks = stored.map { com.google.gson.JsonParser.parseString(it.personaJson).asJsonObject.has("phasingIn") }
+        assertEquals(listOf(false, true, false), marks)
         // Every other reader still reads the entry as a plain persona.
         assertEquals("Synced Sam", gson.fromJson(stored.last().personaJson, SyntheticPersona::class.java).name)
     }

@@ -90,6 +90,27 @@ class ActionBudgetTest {
     }
 
     @Test
+    fun `a new window starts empty, but the current one keeps its savings`() {
+        // #322 review: an engine that ran on through the night carried the evening's savings into
+        // the next morning, a burst before the persona's wake time.
+        val evening = ActionBudget.holding(0.0, 0L)
+        evening.accrue(hour, actionsPerHour = 60)
+        assertEquals(60.0, evening.available, 1e-9)
+        val nextOpening = 9 * hour
+        evening.startWindow(nextOpening)
+        assertEquals("nothing carries into the next window", 0.0, evening.available, 0.0)
+        evening.accrue(nextOpening + 10 * minute, actionsPerHour = 60)
+        assertEquals("it saves from the opening on", 10.0, evening.available, 1e-9)
+
+        val sameWindow = ActionBudget.holding(30.0, 5 * hour)
+        sameWindow.startWindow(2 * hour)
+        assertEquals("updated since the window opened: kept", 30.0, sameWindow.available, 0.0)
+        val inDebt = ActionBudget.holding(-12.0, hour)
+        inDebt.startWindow(2 * hour)
+        assertEquals("debt does not carry either, as in a replay", 0.0, inDebt.available, 0.0)
+    }
+
+    @Test
     fun `replay bounds the debt from a higher earlier rate`() {
         val opened = 0L
         val now = hour

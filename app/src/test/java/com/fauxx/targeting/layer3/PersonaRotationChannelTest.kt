@@ -115,6 +115,23 @@ class PersonaRotationChannelTest {
     }
 
     @Test
+    fun `the gap between two channels' lags differs from persona to persona`() {
+        // A polynomial string hash made the gap between channels whose names have the same length
+        // nearly constant: QUERY and SITES took 3 gaps over 10,000 personas, the same on every
+        // install, and RHYTHM, SEARCH and DEVICE were tied the same way.
+        val layer = layer()
+        val personas = (0 until 2_000).map { persona(java.util.UUID.nameUUIDFromBytes("p$it".toByteArray()).toString(), clock.nowMs) }
+        for ((a, b) in listOf(
+            PersonaChannel.QUERY to PersonaChannel.SITES,
+            PersonaChannel.RHYTHM to PersonaChannel.SEARCH,
+            PersonaChannel.DEVICE to PersonaChannel.SEARCH,
+        )) {
+            val gaps = personas.map { layer.adoptionLagMs(it, a) - layer.adoptionLagMs(it, b) }.toSet()
+            assertTrue("$a-$b: ${gaps.size} distinct gaps", gaps.size > 1_900)
+        }
+    }
+
+    @Test
     fun `adoption lag scales with the persona's own lifetime, not a fixed duration`() {
         // The regression this pins: a fixed 48h ceiling was ~22% of the old ~9-day lifetime but
         // only ~2% of a 90-day one, which would collapse the stagger into the synchronized

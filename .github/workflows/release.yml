@@ -119,6 +119,23 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
+      # The same Robolectric cache as ci.yml: uncached, the ~500 MB of runtime jars come from Maven
+      # Central at test time, and a 429 there fails every Robolectric test class and with it the
+      # release. A tag run restores the cache that CI saved on main.
+      - name: Robolectric cache key
+        id: robolectric
+        run: |
+          version=$(sed -n 's/^robolectric = "\(.*\)"$/\1/p' gradle/libs.versions.toml)
+          sdks=$( { grep -rhoE 'sdk = \[[0-9, ]+\]' app/src/test || true; grep -hE '^\s*(compileSdk|targetSdk) =' app/build.gradle.kts; } | sort -u | sha256sum | cut -c1-12)
+          echo "key=robolectric-${version}-${sdks}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Robolectric's Android runtime jars
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric.outputs.key }}
+          restore-keys: robolectric-
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 

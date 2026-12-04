@@ -309,9 +309,10 @@ class CrawlListManager @Inject constructor(
     }
 
     /**
-     * True if [host] is a shop's site (#322 item 7): an advertiser's site with landing pages in the
-     * active locale's corpus, matched like [isCuratedHost], or one of the retailers in the
-     * editorial lists ([SensitivePurchases.SHOPS]).
+     * True if [host] is a shop's site (#322 item 7): an advertiser's site with landing pages in any
+     * language's corpus, matched like [isCuratedHost], or one of the retailers and lead sites in the
+     * editorial lists ([SensitivePurchases.SHOPS]). Every language counts, since a site that is a
+     * shop in French is a shop when an English persona browses it too.
      */
     fun isShopHost(host: String): Boolean {
         val normalized = host.lowercase().removePrefix("www.")
@@ -333,14 +334,18 @@ class CrawlListManager @Inject constructor(
     /** The purchase-intent node [entry] signals, named, or null for an editorial page. */
     fun describeIntent(entry: CrawlEntry): String? = entry.intent?.let { purchaseIntents.describe(it) }
 
-    private val shopHostsByLocale = ConcurrentHashMap<SupportedLocale, Set<String>>()
+    /** The hosts of every language's landing pages, read once; cleared when a test installs a list. */
+    @Volatile
+    private var landingHosts: Set<String>? = null
 
     private fun shopHosts(): Set<String> =
-        shopHostsByLocale.getOrPut(localeManager.currentLocale) {
-            currentUrls().filter { it.isLanding }.mapNotNullTo(mutableSetOf()) { entry ->
+        landingHosts ?: SupportedLocale.entries
+            .flatMap { locale -> urlsByLocale.getOrPut(locale) { loadUrls(locale) } }
+            .filter { it.isLanding }
+            .mapNotNullTo(mutableSetOf()) { entry ->
                 runCatching { java.net.URI(entry.url).host }.getOrNull()?.lowercase()?.removePrefix("www.")
             }
-        }
+            .also { landingHosts = it }
 
     /**
      * Names of the purchase-intent nodes, read from the bundled asset with the first bundled crawl
@@ -401,7 +406,7 @@ class CrawlListManager @Inject constructor(
     internal fun replaceUrlsForTest(locale: SupportedLocale, urls: List<CrawlEntry>) {
         urlsByLocale[locale] = urls
         hostsByLocale.remove(locale)
-        shopHostsByLocale.remove(locale)
+        landingHosts = null
         habitsFor = null
     }
 }

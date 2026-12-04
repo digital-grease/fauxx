@@ -2,6 +2,7 @@ package com.fauxx.engine.scheduling
 
 import com.fauxx.data.querybank.CategoryPool
 import com.fauxx.support.FakeClock
+import java.time.LocalDate
 import java.util.Calendar
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -270,6 +271,77 @@ class SessionSchedulerTest {
         val pacer = scheduler(clock)
         pacer.startRun(clock.nowMs, 60, 7, 23, emptyList())
         assertEquals(0L, pacer.msUntilAllowed(clock.nowMs, 60, 7, 23))
+    }
+
+    /** A persona whose first day (Monday) winds down to its bedtime, and whose Tuesday starts late. */
+    private val evening: SessionHabits = (1..40).map { SessionHabits.derive("persona-$it") }.first {
+        val monday = LocalDate.of(2026, 1, 5).toEpochDay()
+        !DailyRhythm.isLateNight(it, monday) && DailyRhythm.wakeDelayMs(it, monday + 1) >= 30 * minuteMs
+    }
+
+    private fun eveningPacer(clock: FakeClock, seed: Long = 1L) =
+        SessionScheduler(clock, Random(seed), RateModulator.NEUTRAL) { evening }
+
+    private fun bedtime(): Long = DailyRhythm.bedtimeMs(evening, atHour(12), 7, 23)!!
+
+    @Test
+    fun `no session starts after the bedtime`() {
+        // #322 review: the wind-down only slowed saving, so up to an hour's savings still paid for
+        // sessions started late in the evening, and days ended at the engine's close guard.
+        val clock = FakeClock(bedtime() - 30 * minuteMs)
+        val pacer = eveningPacer(clock)
+        pacer.startRun(clock.nowMs, 60, 7, 23, emptyList())
+        assertEquals("before the bedtime, a session may start on the day's savings", 0L, pacer.msUntilAllowed(clock.nowMs, 60, 7, 23))
+
+        clock.nowMs = bedtime() + minuteMs
+        val wait = pacer.msUntilAllowed(clock.nowMs, 60, 7, 23)
+        assertEquals("after it, the wait runs to the next opening, savings or not", atHour(24 + 7) - clock.nowMs, wait)
+    }
+
+    @Test
+    fun `a session still running at the bedtime ends with its burst`() {
+        val bed = bedtime()
+        val clock = FakeClock(bed - 5 * minuteMs)
+        val pacer = eveningPacer(clock)
+        pacer.startRun(clock.nowMs, 60, 7, 23, emptyList())
+        var beforeBed = 0
+        var afterBed = 0
+        var endWait: Long
+        while (true) {
+            val wait = pacer.msUntilAllowed(clock.nowMs, 60, 7, 23)
+            if (wait > 0) {
+                endWait = wait
+                break
+            }
+            pacer.nextCategory { CategoryPool.COOKING }
+            if (clock.nowMs < bed) beforeBed++ else afterBed++
+            clock.nowMs += 5_000L
+            val next = pacer.afterAction(60, CategoryPool.COOKING, true, 5_000L, 7, 23)
+            if (clock.nowMs + next >= atHour(23)) {
+                endWait = next
+                break
+            }
+            clock.nowMs += next
+        }
+        assertTrue("the session was running at the bedtime: $beforeBed before, $afterBed after", beforeBed > 0 && afterBed > 0)
+        // The savings left would have kept it going for about another half hour.
+        assertTrue("it ended within its burst: $afterBed actions after the bedtime", afterBed <= 20)
+        assertTrue("within minutes of the bedtime: ${(clock.nowMs - bed) / 1000} s", clock.nowMs - bed < 10 * minuteMs)
+        assertTrue("and the day is over", clock.nowMs + endWait >= atHour(24 + 7))
+    }
+
+    @Test
+    fun `the evening's savings do not carry into the next morning`() {
+        // #322 review (C4): a wait that ran through the night kept the engine running, and the
+        // evening's savings paid for a burst the next morning, before the persona's wake time.
+        val clock = FakeClock(bedtime() + minuteMs)
+        val pacer = eveningPacer(clock)
+        pacer.startRun(clock.nowMs, 60, 7, 23, emptyList())
+
+        clock.nowMs = atHour(24 + 7)
+        val wait = pacer.msUntilAllowed(clock.nowMs, 60, 7, 23)
+        val wake = DailyRhythm.wakeDelayMs(evening, LocalDate.of(2026, 1, 6).toEpochDay())
+        assertTrue("nothing saved at the opening: waits ${wait / minuteMs} min, past the wake at ${wake / minuteMs}", wait > wake)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.fauxx.data.device
 
 import android.content.Context
+import androidx.annotation.Keep
 import com.fauxx.data.model.SyntheticPersona
 import com.google.gson.Gson
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -9,7 +10,13 @@ import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** A coherent device template parsed from `device_templates.json`, with `{MAJOR}` unresolved. */
+/**
+ * A coherent device template parsed from `device_templates.json`, with `{MAJOR}` unresolved.
+ *
+ * @Keep: Gson fills it by field name, and R8 renames the fields of release builds, so without it
+ * every field parses to null while debug builds and tests pass (the #49 trap).
+ */
+@Keep
 internal data class DeviceTemplate(
     val model: String,
     val platform: String,
@@ -42,10 +49,36 @@ internal data class DeviceTemplate(
     }
 }
 
-/** The bundled device catalog: Android-Chromium [mobile] templates + desktop-Chrome [desktop] ones. */
+/**
+ * The bundled device catalog: Android-Chromium [mobile] templates + desktop-Chrome [desktop] ones.
+ * @Keep for the same reason as [DeviceTemplate].
+ */
+@Keep
 internal data class DeviceCatalog(val mobile: List<DeviceTemplate>, val desktop: List<DeviceTemplate>) {
     companion object {
-        fun parse(json: String): DeviceCatalog = Gson().fromJson(json, DeviceCatalog::class.java)
+        /**
+         * Parse [json], refusing a catalog with an empty list or a missing field. Gson leaves a
+         * field it cannot find null whatever its Kotlin type, and throws nothing, so a bad catalog
+         * would otherwise pass here and fail later on every persona instead of falling back.
+         */
+        fun parse(json: String): DeviceCatalog {
+            val catalog: DeviceCatalog? = Gson().fromJson(json, DeviceCatalog::class.java)
+            checkNotNull(catalog) { "empty device catalog" }
+            val mobile: List<DeviceTemplate>? = catalog.mobile
+            val desktop: List<DeviceTemplate>? = catalog.desktop
+            check(!mobile.isNullOrEmpty() && !desktop.isNullOrEmpty()) { "device catalog without templates" }
+            (mobile + desktop).forEach { template ->
+                val fields: List<Any?> = listOf(
+                    template.model, template.platform, template.platformVersion, template.uaTemplate, template.brands,
+                )
+                check(fields.none { it == null }) { "device template with a missing field" }
+                val brands: List<Brand?> = template.brands
+                check(brands.all { brand -> brand != null && listOf<Any?>(brand.name, brand.version).none { it == null } }) {
+                    "device template with a missing brand"
+                }
+            }
+            return catalog
+        }
     }
 }
 

@@ -170,6 +170,53 @@ class PoisonEngineRateLimitTest {
     }
 
     @Test
+    fun `actions logged while the clock ran fast do not hold the ceiling shut after a restart`() = runTest {
+        // #322 review (E3): the log has no upper bound on the time, so rows dated after now (logged
+        // with the clock set forward, then corrected) filled the rebuilt ceiling, and it stayed shut
+        // until the clock caught up with them: 23 hours in the reported case.
+        val fakeClock = FakeClock(noonEpochMs())
+        engine = buildEngine(fakeClock, baseProfile, StandardTestDispatcher(testScheduler))
+        val aDayAhead = (1..24).map { fakeClock.nowMs + 24 * 60 * 60_000L - it * 60_000L }
+        coEvery { actionLogDao.loggedTimestampsSince(any()) } returns aDayAhead
+        try {
+            engine.start()
+            advanceVirtualTime(testScheduler, by = 5_000)
+
+            assertEquals(EngineState.ACTIVE, engine.engineState.value)
+            coVerify(atLeast = 1) { dnsModule.onAction(any()) }
+        } finally {
+            engine.stop()
+        }
+    }
+
+    @Test
+    fun `setting the clock back mid-run does not hold the ceiling shut`() = runTest {
+        // E3's other half: the run's own window kept the actions logged before the clock was set
+        // back, dated after the new now, so the ceiling stayed shut until the clock caught up.
+        val fakeClock = FakeClock(noonEpochMs() + 24 * 60 * 60_000L) // a day fast
+        engine = buildEngine(fakeClock, baseProfile, StandardTestDispatcher(testScheduler))
+        var calls = 0
+        coEvery { dnsModule.onAction(any()) } answers {
+            calls++
+            okEntry
+        }
+        try {
+            engine.start()
+            advanceVirtualTime(testScheduler, by = 30_000)
+            assertEquals(EngineState.PAUSED_RATE_LIMIT, engine.engineState.value)
+            val callsAtCap = calls
+
+            fakeClock.nowMs -= 24 * 60 * 60_000L // the clock is corrected
+            // The drain sleep was drawn for an hour; once it ends, the ceiling is checked again.
+            advanceVirtualTime(testScheduler, by = 61L * 60 * 1000)
+
+            assertTrue("dispatch resumes after the correction ($callsAtCap -> $calls)", calls > callsAtCap)
+        } finally {
+            engine.stop()
+        }
+    }
+
+    @Test
     fun `plugging in with a higher charging tier ends a rate-limit pause at once`() = runTest {
         // #316: the drain sleep can be close to an hour. Plugging in raises the ceiling (LOW 24 to
         // MEDIUM 120 here), so the pause must end on the charging change, not when the window drains.
