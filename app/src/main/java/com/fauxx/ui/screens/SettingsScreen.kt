@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -54,6 +53,7 @@ import com.fauxx.data.model.PageRendering
 import com.fauxx.data.model.DnsMode
 import com.fauxx.BuildConfig
 import com.fauxx.R
+import com.fauxx.ui.components.ScreenHeader
 import com.fauxx.data.model.IntensityLevel
 import com.fauxx.data.model.BatteryThresholdType
 import com.fauxx.data.model.MIN_ACTIVE_SEARCH_ENGINES
@@ -92,13 +92,7 @@ fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = stringResource(R.string.settings_title),
-            style = MaterialTheme.typography.titleLarge,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
+        ScreenHeader(title = stringResource(R.string.settings_title))
 
         // Intensity
         SettingsCard {

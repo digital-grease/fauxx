@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -37,11 +36,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.fauxx.R
+import com.fauxx.ui.components.ScreenHeader
 import com.fauxx.data.custompool.CustomPoolKind
 import com.fauxx.data.custompool.CustomPoolMixer
 import com.fauxx.data.custompool.CustomPoolRejection
@@ -76,28 +75,11 @@ fun CustomPoolScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            // End padding keeps the title clear of the language and help icons drawn over the
-            // top-right corner (104dp from the screen edge, as on the Log screen).
-            Row(
-                modifier = Modifier.padding(top = 16.dp, end = 88.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.faq_back),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.custom_pool_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            ScreenHeader(
+                title = stringResource(R.string.custom_pool_title),
+                modifier = Modifier.padding(top = 16.dp),
+                onBack = onBack
+            )
         }
 
         item {

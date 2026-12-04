@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.fauxx.R
+import com.fauxx.ui.components.ScreenHeader
 import com.fauxx.data.db.ActionLogEntity
 import com.fauxx.data.db.LogMetadata
 import com.fauxx.data.model.ActionType
@@ -111,24 +112,10 @@ fun LogScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Header. Top padding 4dp matches the global overlay (NavGraph.kt) so the download
-        // IconButton and the overlay icons share a vertical baseline. End padding must clear the
-        // global top-right overlay, which is now TWO 48dp IconButtons (language picker + help) plus
-        // the Row's 4dp padding ~= 100dp; 104dp keeps the Download button out from under them.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 4.dp, end = 104.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        ScreenHeader(
+            title = stringResource(R.string.log_screen_title),
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
         ) {
-            Text(
-                text = stringResource(R.string.log_screen_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
             IconButton(onClick = { showExportMenu = true }) {
                 Icon(Icons.Default.Download, stringResource(R.string.log_export_content_desc))
                 DropdownMenu(

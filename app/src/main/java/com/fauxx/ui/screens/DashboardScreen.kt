@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +63,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.fauxx.R
+import com.fauxx.ui.components.ScreenHeader
 import com.fauxx.data.model.IntensityLevel
 import com.fauxx.data.querybank.CategoryPool
 import com.fauxx.engine.EngineState
@@ -173,14 +176,7 @@ fun DashboardScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Title
-        Text(
-            text = stringResource(R.string.dashboard_title),
-            style = MaterialTheme.typography.headlineLarge,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
+        ScreenHeader(title = stringResource(R.string.dashboard_title), large = true)
 
         // Notification permission warning
         if (notificationDenied) {
@@ -577,8 +573,9 @@ private fun buildChartSlices(
     return if (otherWeight > 0f) top + (null to otherWeight) else top
 }
 
+/** The Dashboard's category-distribution card. Internal so layout tests can render it alone. */
 @Composable
-private fun CategoryDonutCard(distribution: Map<CategoryPool, Float>) {
+internal fun CategoryDonutCard(distribution: Map<CategoryPool, Float>) {
     val slices = remember(distribution) { buildChartSlices(distribution) }
     val total = remember(slices) { slices.sumOf { it.second.toDouble() }.toFloat() }
 
@@ -592,25 +589,52 @@ private fun CategoryDonutCard(distribution: Map<CategoryPool, Float>) {
             )
             Spacer(Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DonutChart(slices = slices, total = total)
-                ChartLegend(
-                    slices = slices,
-                    total = total,
-                    modifier = Modifier.weight(1f)
-                )
+            // Side by side when the legend gets at least LegendMinWidth beside the donut,
+            // otherwise the legend goes under it. On a 320dp phone the legend had about 100dp
+            // beside the donut and cut names short ("Entertainme", "Divertissem").
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                if (maxWidth >= DonutSize + DonutLegendGap + LegendMinWidth) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(DonutLegendGap),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DonutChart(slices = slices, total = total)
+                        ChartLegend(
+                            slices = slices,
+                            total = total,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        DonutChart(slices = slices, total = total)
+                        ChartLegend(
+                            slices = slices,
+                            total = total,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+private val DonutSize = 140.dp
+private val DonutLegendGap = 16.dp
+private val LegendMinWidth = 140.dp
+
+/** Test tag of each Dashboard chart-legend entry. */
+internal const val CHART_LEGEND_ENTRY_TAG = "chart_legend_entry"
+
 @Composable
 private fun DonutChart(slices: List<Pair<CategoryPool?, Float>>, total: Float) {
-    Canvas(modifier = Modifier.size(140.dp)) {
+    Canvas(modifier = Modifier.size(DonutSize)) {
         if (total <= 0f) return@Canvas
 
         var startAngle = -90f
@@ -644,22 +668,25 @@ private fun ChartLegend(
         slices.forEachIndexed { index, (category, weight) ->
             val label = category?.let { stringResource(it.displayNameRes()) } ?: otherLabel
             val pct = if (total > 0f) (weight / total * 100f).toInt() else 0
+            // An entry wraps onto a second line rather than being cut short; the swatch stays
+            // level with its first line.
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
+                        .padding(top = 4.dp)
                         .size(8.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(chartColors[index % chartColors.size])
                 )
                 Text(
                     text = stringResource(R.string.dashboard_chart_legend_entry, label, pct),
+                    modifier = Modifier.testTag(CHART_LEGEND_ENTRY_TAG),
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

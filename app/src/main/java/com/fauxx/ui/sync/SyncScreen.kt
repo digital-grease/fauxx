@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -39,6 +40,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.fauxx.R
+import com.fauxx.ui.components.ScreenHeader
 import com.fauxx.sync.discovery.DiscoveredPeer
 import com.fauxx.sync.data.PairedPeer
 import com.journeyapps.barcodescanner.ScanContract
@@ -49,8 +51,14 @@ import com.fauxx.sync.pairing.QrScanOptionsFactory
  * enable/disable the sync session, list paired and discovered peers, and push the current decoy
  * persona. Decoy-only: this never touches real accounts; pairing is the cryptographic gate.
  */
+/** Test tag of the "Enable LAN sync" switch. */
+internal const val SYNC_ENABLE_SWITCH_TAG = "sync_enable_switch"
+
 @Composable
-fun SyncScreen(viewModel: SyncViewModel = hiltViewModel()) {
+fun SyncScreen(
+    onBack: (() -> Unit)? = null,
+    viewModel: SyncViewModel = hiltViewModel()
+) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsState()
     val paired by viewModel.pairedPeers.collectAsState()
@@ -87,13 +95,23 @@ fun SyncScreen(viewModel: SyncViewModel = hiltViewModel()) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            ScreenHeader(title = stringResource(R.string.settings_lan_sync_button), onBack = onBack)
+        }
+
+        // The switch has its own row under the header. It used to be the screen's first row,
+        // where the language and help icons floated over it and hid it.
+        item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(stringResource(R.string.sync_enable_title), style = MaterialTheme.typography.titleMedium)
-                Switch(checked = state.syncEnabled, onCheckedChange = { viewModel.setSyncEnabled(it) })
+                Switch(
+                    checked = state.syncEnabled,
+                    onCheckedChange = { viewModel.setSyncEnabled(it) },
+                    modifier = Modifier.testTag(SYNC_ENABLE_SWITCH_TAG)
+                )
             }
         }
 
