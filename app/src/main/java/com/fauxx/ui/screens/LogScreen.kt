@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -45,9 +47,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.fauxx.R
@@ -216,6 +220,62 @@ private fun dayLabel(dateKey: String): String {
     }
 }
 
+/** Test tag of the collapsed detail in [LogEntrySummary]. */
+internal const val LOG_SUMMARY_DETAIL_TAG = "log_summary_detail"
+
+/**
+ * Narrowest the collapsed detail may be beside the labels before it takes a line of its own: about
+ * what a 320dp phone leaves it beside the longest English labels at the normal font size.
+ */
+private val SummaryDetailMinWidth = 64.dp
+
+/**
+ * A log entry's one-line summary: time, type, category and, collapsed, the start of the detail.
+ *
+ * A flow row, so that when large text or long translations leave no room, the labels and the
+ * detail move to the next line whole. In one Row the category was squeezed to a letter per line
+ * ("S/p/o/r/t/s") and the detail got no width at all at font size 2.0.
+ */
+@Composable
+internal fun LogEntrySummary(time: String, type: String, category: String, detail: String?) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = time,
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = type,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
+        Text(
+            text = category,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.tertiary
+        )
+        if (detail != null) {
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                // Weighted, it fills what the labels leave on their line, and takes a line of its
+                // own only when that is less than its minimum.
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(min = SummaryDetailMinWidth)
+                    .testTag(LOG_SUMMARY_DETAIL_TAG)
+            )
+        }
+    }
+}
+
 @Composable
 private fun LogEntryRow(entry: ActionLogEntity, onShare: (ActionLogEntity) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
@@ -228,36 +288,12 @@ private fun LogEntryRow(entry: ActionLogEntity, onShare: (ActionLogEntity) -> Un
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = DATE_FORMAT.format(Date(entry.timestamp)),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(entry.actionType.displayNameRes()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(entry.category.displayNameRes()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary
-                )
-                if (!expanded) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = entry.displayDetail(LocalResources.current).take(40),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+            LogEntrySummary(
+                time = DATE_FORMAT.format(Date(entry.timestamp)),
+                type = stringResource(entry.actionType.displayNameRes()),
+                category = stringResource(entry.category.displayNameRes()),
+                detail = if (expanded) null else entry.displayDetail(LocalResources.current).take(40),
+            )
 
             AnimatedVisibility(
                 visible = expanded,

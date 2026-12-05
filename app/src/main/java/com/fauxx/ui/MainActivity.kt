@@ -63,6 +63,13 @@ class MainActivity : ComponentActivity() {
     /** The language this activity was created in, below Android 13 (null: the phone's). */
     private var createdWithTag: String? = null
 
+    /** Recreates for a language change once no popup holds focus (Android 8, see the class). */
+    private val languageRecreate = FocusGatedRecreate(
+        hasWindowFocus = { hasWindowFocus() },
+        // Posted so the popup's removal has finished before this window goes.
+        recreate = { window.decorView.post { if (!isFinishing && !isDestroyed) recreate() } },
+    )
+
     /**
      * Below Android 13, apply the language chosen in the app ([AppLocale]) before any resource
      * is read. From Android 13 the system has already applied its per-app language and this
@@ -79,11 +86,12 @@ class MainActivity : ComponentActivity() {
 
         // Below Android 13 nothing else recreates the activity when the language chosen in the
         // app changes (the pickers, or Clear All Data); the new instance applies it in
-        // attachBaseContext.
+        // attachBaseContext. Only once this window has focus: recreating while the header's
+        // language menu is still closing left Android 8 with no focused window (an ANR).
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             lifecycleScope.launch {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    AppLocale.tag.collect { tag -> if (tag != createdWithTag) recreate() }
+                    AppLocale.tag.collect { tag -> if (tag != createdWithTag) languageRecreate.request() }
                 }
             }
         }
@@ -210,6 +218,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         reconcileEngineState(intent)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        languageRecreate.onWindowFocusChanged(hasFocus)
     }
 
     /**

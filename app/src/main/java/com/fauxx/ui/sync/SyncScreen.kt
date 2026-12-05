@@ -101,18 +101,7 @@ fun SyncScreen(
         // The switch has its own row under the header. It used to be the screen's first row,
         // where the language and help icons floated over it and hid it.
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(stringResource(R.string.sync_enable_title), style = MaterialTheme.typography.titleMedium)
-                Switch(
-                    checked = state.syncEnabled,
-                    onCheckedChange = { viewModel.setSyncEnabled(it) },
-                    modifier = Modifier.testTag(SYNC_ENABLE_SWITCH_TAG)
-                )
-            }
+            SyncEnableRow(checked = state.syncEnabled, onCheckedChange = { viewModel.setSyncEnabled(it) })
         }
 
         // #213: most sync failures are silent setup gaps (one-way pairing, sync left off, mDNS
@@ -124,7 +113,15 @@ fun SyncScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(stringResource(R.string.sync_onboarding_title), style = MaterialTheme.typography.titleSmall)
-                    Text(stringResource(R.string.sync_onboarding_steps), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        // The switch and the button by their own labels, so the steps cannot name them otherwise.
+                        stringResource(
+                            R.string.sync_onboarding_steps,
+                            stringResource(R.string.sync_enable_title),
+                            stringResource(R.string.sync_push_button),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     Text(
                         stringResource(R.string.sync_onboarding_blockers),
                         style = MaterialTheme.typography.bodySmall,
@@ -331,4 +328,29 @@ private fun PastePayloadDialog(onDismiss: () -> Unit, onPair: (String) -> Unit) 
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.sync_cancel_button)) } }
     )
+}
+
+/**
+ * The "Enable LAN sync" switch and its label. The label takes only what the switch leaves and
+ * wraps: given its full width, the Russian label at 320 dp, or the Spanish one at font size 2.0,
+ * pushed the switch against or past the screen's edge.
+ */
+@Composable
+internal fun SyncEnableRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            stringResource(R.string.sync_enable_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(SYNC_ENABLE_SWITCH_TAG)
+        )
+    }
 }

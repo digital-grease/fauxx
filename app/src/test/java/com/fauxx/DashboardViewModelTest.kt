@@ -63,11 +63,13 @@ class DashboardViewModelTest {
     val mainDispatcherRule = MainDispatcherRule(testDispatcher)
 
     private val context: Context = mockk(relaxed = true)
+    /** The stored profile: the cache and the flow agree, as in [PoisonProfileRepository]. */
+    private val storedProfile = MutableStateFlow(PoisonProfile())
     private val profileRepo: PoisonProfileRepository = mockk(relaxed = true) {
-        every { getProfile() } returns PoisonProfile()
+        every { getProfile() } answers { storedProfile.value }
         // Must actually emit: a relaxed-mock Flow never emits, and combine() in uiState
         // only produces values once ALL source flows have emitted (issue #62 added this).
-        every { profiles } returns MutableStateFlow(PoisonProfile())
+        every { profiles } returns storedProfile
     }
     private val poisonEngine: PoisonEngine = mockk(relaxed = true) {
         every { healthWarnings } returns MutableStateFlow(emptyList())
@@ -300,7 +302,7 @@ class DashboardViewModelTest {
     @Test
     fun `the tracker line follows the verdict while protection is on`() = runBlocking {
         every { actionLogDao.countSince(any()) } returns MutableStateFlow(0)
-        every { profileRepo.getProfile() } returns PoisonProfile(enabled = true)
+        storedProfile.value = PoisonProfile(enabled = true)
         val verdicts = MutableStateFlow(TrackerBlockVerdict.CLEAR)
         val refreshed = java.util.concurrent.atomic.AtomicInteger(0)
         val source = object : TrackerBlockSource {
@@ -359,7 +361,7 @@ class DashboardViewModelTest {
     @Test
     fun `quiet hours after the engine resigned read as paused until the resume time`() = runTest(testDispatcher) {
         every { actionLogDao.countSince(any()) } returns MutableStateFlow(0)
-        every { profileRepo.getProfile() } returns PoisonProfile(enabled = true)
+        storedProfile.value = PoisonProfile(enabled = true)
         val clock = FakeClock(1_700_000_000_000L)
         val resumeAt = clock.nowMs + 8 * 60 * 60_000L
         val pending = MutableStateFlow<PendingResume?>(PendingResume(EngineState.PAUSED_QUIET_HOURS, resumeAt))
@@ -377,9 +379,25 @@ class DashboardViewModelTest {
     }
 
     @Test
+    fun `the switch follows protection turned off outside the dashboard`() = runTest(testDispatcher) {
+        every { actionLogDao.countSince(any()) } returns MutableStateFlow(0)
+        storedProfile.value = PoisonProfile(enabled = true)
+        val vm = pendingResumeViewModel(FakeClock(1_700_000_000_000L), MutableStateFlow(null))
+        val job = launch { vm.uiState.collect {} }
+        testScheduler.runCurrent()
+        assertEquals(true, vm.uiState.value.engineEnabled)
+
+        // Clear All Data, or the notification's Stop, stores the switch as off.
+        storedProfile.value = storedProfile.value.copy(enabled = false)
+        testScheduler.runCurrent()
+        assertEquals(false, vm.uiState.value.engineEnabled)
+        job.cancel()
+    }
+
+    @Test
     fun `a constraint resume has no time and stays until it is retired`() = runTest(testDispatcher) {
         every { actionLogDao.countSince(any()) } returns MutableStateFlow(0)
-        every { profileRepo.getProfile() } returns PoisonProfile(enabled = true)
+        storedProfile.value = PoisonProfile(enabled = true)
         val clock = FakeClock(1_700_000_000_000L)
         val pending = MutableStateFlow<PendingResume?>(PendingResume(EngineState.PAUSED_WIFI, null))
         val vm = pendingResumeViewModel(clock, pending)
@@ -396,7 +414,7 @@ class DashboardViewModelTest {
     @Test
     fun `a time-based resume that is overdue no longer reads as paused`() = runTest(testDispatcher) {
         every { actionLogDao.countSince(any()) } returns MutableStateFlow(0)
-        every { profileRepo.getProfile() } returns PoisonProfile(enabled = true)
+        storedProfile.value = PoisonProfile(enabled = true)
         val clock = FakeClock(1_700_000_000_000L)
         // A loop-failure restart one minute out (#197).
         val resumeAt = clock.nowMs + 60_000L

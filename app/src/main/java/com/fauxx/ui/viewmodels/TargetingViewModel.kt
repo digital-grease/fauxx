@@ -84,6 +84,9 @@ data class TargetingUiState(
 )
 
 private const val IMPORT_RESULT_DISPLAY_MS = 4_000L
+
+/** Whether an import's result banner goes by itself; an error waits for its close button. */
+internal fun importResultClearsItself(result: ImportResult): Boolean = result is ImportResult.Success
 private const val NINETY_DAYS_MS = 90L * 24 * 60 * 60 * 1000
 private const val THIRTY_DAYS_MS = 30L * 24 * 60 * 60 * 1000
 
@@ -252,8 +255,11 @@ class TargetingViewModel @Inject constructor(
                     prefs[PreferenceKeys.IMPORT_REMINDER_MUTED_UNTIL] = 0L
                 }
             }
-            // Auto-clear the result banner after a display window. Re-check the captured
-            // result identity so a fast second import doesn't have its result wiped.
+            // Auto-clear a success after a display window. Re-check the captured result identity
+            // so a fast second import doesn't have its result wiped. An error stays until closed:
+            // the wrong-archive one runs to 45 words, and 4 seconds was too short to read it
+            // (v0.10.0 end-to-end test).
+            if (!importResultClearsItself(result)) return@launch
             delay(IMPORT_RESULT_DISPLAY_MS)
             if (_state.value.lastImportResult === result) {
                 _state.value = _state.value.copy(lastImportResult = null)

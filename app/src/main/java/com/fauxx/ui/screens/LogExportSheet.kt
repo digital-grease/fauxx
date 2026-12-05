@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
+import timber.log.Timber
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
@@ -60,7 +61,9 @@ fun LogExportSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState()
+    // Fully open, never half: a half-open sheet put the last option and its description below the
+    // screen's edge, under the navigation bar on Android 8 (v0.10.0 end-to-end test).
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val saveFailed = stringResource(R.string.log_export_toast_save_failed)
     // Below Android 10 there is no MediaStore Downloads collection, so the system file picker
     // (ACTION_CREATE_DOCUMENT, Android 4.4+) chooses where the file goes. The sheet stays open
@@ -263,20 +266,49 @@ internal fun writeToDocument(context: Context, uri: Uri, content: String, fileNa
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
 
+/**
+ * Save the export into Downloads (Android 10+).
+ *
+ * MediaStore can refuse: a Downloads row left behind by a file deleted outside MediaStore makes
+ * the insert fail with a UNIQUE constraint on the path (seen in the v0.10.0 end-to-end test, where
+ * it crashed the whole app, engine included). A refusal gets one retry under a name of its own,
+ * and anything still failing is reported in a toast, never thrown.
+ */
 @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-private fun saveToDownloads(context: Context, content: String, fileName: String) {
+internal fun saveToDownloads(context: Context, content: String, fileName: String) {
+    val saved = insertIntoDownloads(context, content, fileName)
+        ?: insertIntoDownloads(context, content, uniqueFileName(fileName))
+    val message = if (saved != null) {
+        context.getString(R.string.log_export_toast_saved_to_downloads, saved)
+    } else {
+        context.getString(R.string.log_export_toast_save_failed)
+    }
+    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+}
+
+/** Write [content] to a new Downloads entry named [name]; its name, or null if MediaStore refused. */
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+private fun insertIntoDownloads(context: Context, content: String, name: String): String? {
+    val resolver = context.contentResolver
     val values = ContentValues().apply {
-        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+        put(MediaStore.Downloads.DISPLAY_NAME, name)
         put(MediaStore.Downloads.MIME_TYPE, "text/plain")
         put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
     }
-    val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-    if (uri != null) {
-        context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
-        Toast.makeText(context, context.getString(R.string.log_export_toast_saved_to_downloads, fileName), Toast.LENGTH_SHORT).show()
-    } else {
-        Toast.makeText(context, context.getString(R.string.log_export_toast_save_failed), Toast.LENGTH_SHORT).show()
-    }
+    val uri = runCatching { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) }
+        .onFailure { Timber.w(it, "Downloads refused %s", name) }
+        .getOrNull() ?: return null
+    val written = runCatching { resolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) } != null }
+        .onFailure { Timber.w(it, "Could not write %s", name) }
+        .getOrDefault(false)
+    if (!written) runCatching { resolver.delete(uri, null, null) }
+    return name.takeIf { written }
+}
+
+/** [fileName] with the current time before its extension, for a retry that cannot collide. */
+internal fun uniqueFileName(fileName: String, nowMs: Long = System.currentTimeMillis()): String {
+    val dot = fileName.lastIndexOf('.').takeIf { it > 0 } ?: fileName.length
+    return fileName.substring(0, dot) + "-" + nowMs + fileName.substring(dot)
 }
 
 private fun copyToClipboard(context: Context, content: String, silent: Boolean = false) {

@@ -6,7 +6,10 @@
     <string name="notification_channel_name">Privacy Protection</string>
     <string name="notification_channel_desc">Notifications for Fauxx background browsing diversification</string>
     <string name="notification_title">Fauxx</string>
-    <string name="notification_active">Generating diverse browsing activity — %d actions today</string>
+    <plurals name="notification_active">
+        <item quantity="one">Generating diverse browsing activity — %d action today</item>
+        <item quantity="other">Generating diverse browsing activity — %d actions today</item>
+    </plurals>
     <string name="notification_paused_battery">Paused — battery low</string>
     <string name="notification_paused_rate_limit">Paused — hourly limit reached</string>
     <string name="notification_stopped">Stopped</string>
@@ -175,6 +178,21 @@
     <string name="log_detail_category">Category</string>
     <string name="log_detail_detail">Detail</string>
     <string name="log_location_route">%1$s near %2$s</string>
+    <string name="log_detail_persona_device">Persona device: %1$s</string>
+    <string name="log_detail_fingerprint_held">Fingerprint held (no active persona)</string>
+    <string name="log_detail_no_eligible_url">No eligible URL</string>
+    <string name="log_detail_no_eligible_domain">No eligible domain</string>
+    <string name="log_detail_search_blocked">Query suppressed by the safety guard</string>
+    <string name="log_detail_search_backing_off">Search skipped: every enabled engine is backing off after a bot check</string>
+    <string name="log_detail_location_no_room">Skipped: no room for a route clear of sensitive places</string>
+    <string name="log_detail_location_strayed">Skipped: the route came too near a sensitive place</string>
+    <string name="log_detail_location_anchors_failed">Skipped: the list of places clear of sensitive places failed to load</string>
+    <string name="log_detail_location_no_city">Skipped: no city in the persona\'s region has a place clear of sensitive places</string>
+    <string name="log_detail_location_not_started">Skipped: the location module has not started yet</string>
+    <string name="log_detail_location_provider_off">Skipped: the mock location provider is not on</string>
+    <string name="log_detail_location_not_selected">Skipped: Fauxx is not the mock location app in Developer options</string>
+    <string name="log_detail_location_refused">Skipped: Android refused the mock location provider. Restart Fauxx</string>
+    <string name="log_detail_location_register_failed">Skipped: the mock location provider could not be registered (see the app\'s logs)</string>
     <string name="log_location_mode_walking">Walking</string>
     <string name="log_location_mode_driving">Driving</string>
     <string name="log_location_mode_stationary">Stationary</string>
@@ -338,7 +356,7 @@
     <string name="settings_charging_intensity_description">Used while the phone is plugged in on unmetered Wi-Fi. Mobile data and metered Wi-Fi keep their own setting, and active hours, Battery Saver and the battery limits still apply.</string>
     <string name="settings_charging_intensity_not_higher">Not higher than your Wi-Fi intensity, so charging changes nothing.</string>
     <string name="settings_resume_on_boot_title">Resume after reboot</string>
-    <string name="settings_resume_on_boot_description">After a reboot, show a notification to resume protection. Android blocks apps from silently starting themselves in the background, so a tap is required.</string>
+    <string name="settings_resume_on_boot_description">After a reboot, resume protection. During your active hours a notification asks for a tap, because Android does not let apps start themselves in the background. Outside them, protection resumes by itself when your active hours begin, or asks for a tap then if Fauxx may not set alarms.</string>
     <string name="settings_load_images_title">Load images on synthetic pages</string>
     <string name="settings_load_images_description">On: pages load images like a real browser, so tracking pixels fire and each visit looks normal to the site. Off: images are skipped, which saves a lot of data because images are most of a page\'s size, but a browser that never loads images is unusual, and pixel-based trackers never record the visit.</string>
     <string name="settings_page_rendering_title">Draw pages as if on screen</string>
@@ -424,6 +442,7 @@
     <string name="custom_pool_reason_duplicate">Already in your list.</string>
     <string name="custom_pool_reason_limit">The list is full (limit: %1$d).</string>
     <string name="settings_version_info">Fauxx v%1$s (build %2$d)</string>
+    <string name="about_version">v%1$s (build %2$d)</string>
 
     <!-- LAN sync screen (E13 #178) -->
     <string name="sync_enable_title">Enable LAN sync</string>
@@ -436,7 +455,7 @@
     <string name="sync_push_button">Push current persona to paired devices</string>
     <!-- #213 LAN-sync onboarding, diagnostics, and manual-IP fallback -->
     <string name="sync_onboarding_title">How LAN sync works</string>
-    <string name="sync_onboarding_steps">1. Turn on \"Enable LAN sync\" on BOTH devices.\n2. On each device, scan (or paste) the OTHER device\'s QR — pairing must be done both ways.\n3. Keep both devices on the same Wi-Fi.\n4. Tap \"Push current persona\".</string>
+    <string name="sync_onboarding_steps">1. Turn on \"%1$s\" on BOTH devices.\n2. On each device, scan (or paste) the OTHER device\'s QR — pairing must be done both ways.\n3. Keep both devices on the same Wi-Fi.\n4. Tap \"%2$s\".</string>
     <string name="sync_onboarding_blockers">If devices don\'t appear: a VPN or proxy app, or a guest/\"client-isolation\" Wi-Fi network, can block discovery. Use an un-proxied network, or set a manual IP below.</string>
     <string name="sync_push_disabled_hint">Enable LAN sync above to push to your paired devices.</string>
     <string name="sync_status_push_requires_enabled">Enable LAN sync first, then push.</string>
@@ -471,8 +490,10 @@
     <string name="sync_status_push_result">Sent to %1$d of %2$d peer(s). Delivery isn\'t confirmed: check the other device.</string>
     <string name="sync_status_push_result_failures">Sent to %1$d of %2$d peer(s); no route to %3$s. Delivery isn\'t confirmed: check the other device.</string>
     <string name="sync_status_imported">Imported decoy persona %1$s (%2$s)</string>
+    <string name="sync_status_not_used_expired">Received decoy persona %1$s (%2$s), not used: it had already expired.</string>
+    <string name="sync_status_not_used_clock">Received decoy persona %1$s (%2$s), not used: it would last longer than any persona may. Check the date and time on both devices.</string>
     <string name="settings_clear_dialog_title">Clear All Data?</string>
-    <string name="settings_clear_dialog_body">This will permanently delete:\n• All action logs\n• Your demographic profile and imported ad profiles\n• Your own searches and sites\n• Persona history, and personas received from paired devices\n• Your paired devices and this device\'s sync key (pair again to sync)\n\nAll settings will be reset to defaults, and the engine and LAN sync will stop. Once restarted, its decoys are shaped by a synthetic persona alone, with no data about you.\n\nThis cannot be undone.</string>
+    <string name="settings_clear_dialog_body">This will permanently delete:\n• All action logs\n• Your demographic profile and imported ad profiles\n• Your own searches and sites\n• Persona history, and personas received from paired devices\n• Your paired devices and this device\'s sync key (pair again to sync)\n\nAll settings except the app\'s language will be reset to defaults, and the engine and LAN sync will stop. Once restarted, its decoys are shaped by a synthetic persona alone, with no data about you.\n\nThis cannot be undone.</string>
     <string name="settings_clear_dialog_confirm">Clear Everything</string>
 
     <!-- Targeting screen -->
@@ -572,7 +593,7 @@
     <string name="dashboard_action_use_mobile_data">Use mobile data</string>
     <string name="dashboard_category_distribution_title">CATEGORY DISTRIBUTION</string>
     <string name="dashboard_category_distribution_help">Shows how your synthetic noise is spread across topic categories. A wider spread means trackers see a more confused profile. Categories are weighted by the targeting engine to maximize distance from your real interests.</string>
-    <string name="dashboard_category_other">other</string>
+    <string name="dashboard_category_other">Other</string>
     <string name="dashboard_chart_legend_entry">%1$s %2$d%%</string>
     <string name="dashboard_active_persona_title">ACTIVE PERSONA</string>
     <string name="dashboard_active_persona_help">A synthetic identity the engine adopts for one to three months. Activity is weighted toward this persona\'s interests to create temporally coherent noise — making it harder for trackers to filter out the fake signal. Personas rotate automatically.</string>

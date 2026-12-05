@@ -31,9 +31,21 @@ class SyncPersonaStore @Inject constructor(
     /** Delete every persona received from a paired device (Clear All Data). */
     suspend fun clear() = dao.deleteAll()
 
+    /** The persona received last and when it arrived, or null if none has been. */
+    fun observeLatest(): Flow<ReceivedPersona?> =
+        dao.observeAll().map { rows ->
+            rows.firstNotNullOfOrNull { row ->
+                runCatching { gson.fromJson(row.personaJson, SyntheticPersona::class.java) }.getOrNull()
+                    ?.let { ReceivedPersona(it, row.receivedAt) }
+            }
+        }
+
     /** Observe all synced personas, newest first. */
     fun observeAll(): Flow<List<SyntheticPersona>> =
         dao.observeAll().map { rows ->
             rows.mapNotNull { runCatching { gson.fromJson(it.personaJson, SyntheticPersona::class.java) }.getOrNull() }
         }
 }
+
+/** A persona received from a paired device, and when it arrived (epoch ms). */
+data class ReceivedPersona(val persona: SyntheticPersona, val receivedAt: Long)

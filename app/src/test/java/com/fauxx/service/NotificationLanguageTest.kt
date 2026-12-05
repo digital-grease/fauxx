@@ -16,6 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -69,10 +71,35 @@ class NotificationLanguageTest {
         assertEquals("Generando actividad de navegación variada — 12 acciones hoy", notification.text())
         assertEquals(listOf("Abrir", "Detener"), notification.actionTitles())
         assertEquals("En pausa — fuera de las horas activas", engineStatusText(text, EngineState.PAUSED_QUIET_HOURS, 0))
+        // One action is singular ("1 actions aujourd'hui" in the v0.10.0 end-to-end test).
+        assertEquals("Generando actividad de navegación variada — 1 acción hoy", engineStatusText(text, EngineState.ACTIVE, 1))
         for (state in EngineState.entries) {
             val status = engineStatusText(text, state, 1)
             val english = engineStatusText(AppLocale.explicitContext(app, "en"), state, 1)
             assertTrue("$state is still in English: $status", status != english)
+        }
+    }
+
+    @Test
+    fun `the running LAN sync notification follows a language change`() {
+        // Built once at the start, it stayed in the old language (v0.10.0 end-to-end test).
+        val service = Robolectric.buildService(SyncForegroundService::class.java).get()
+        val shadow = Shadows.shadowOf(service.getSystemService(NotificationManager::class.java))
+        SyncForegroundService.setRunningForTest(true)
+        try {
+            service.watchLanguage()
+            AppLocale.store(app, "fr")
+
+            val deadline = System.currentTimeMillis() + 5_000
+            while (shadow.getNotification(SyncForegroundService.NOTIFICATION_ID) == null &&
+                System.currentTimeMillis() < deadline
+            ) Thread.sleep(20)
+            val posted = shadow.getNotification(SyncForegroundService.NOTIFICATION_ID)
+            assertEquals("Synchronisation LAN de Fauxx", posted?.title())
+            assertEquals(listOf("Arrêter"), posted?.actionTitles())
+        } finally {
+            SyncForegroundService.setRunningForTest(false)
+            service.onDestroy()
         }
     }
 

@@ -19,7 +19,12 @@
     <string name="notification_channel_name">Защита приватности</string>
     <string name="notification_channel_desc">Уведомления о фоновой диверсификации активности в браузере Fauxx</string>
     <string name="notification_title">Fauxx</string>
-    <string name="notification_active">Генерируется разнообразная активность — действий сегодня: %d</string>
+    <plurals name="notification_active">
+        <item quantity="one">Генерируется разнообразная активность — действий сегодня: %d</item>
+        <item quantity="few">Генерируется разнообразная активность — действий сегодня: %d</item>
+        <item quantity="many">Генерируется разнообразная активность — действий сегодня: %d</item>
+        <item quantity="other">Генерируется разнообразная активность — действий сегодня: %d</item>
+    </plurals>
     <string name="notification_paused_battery">Пауза — низкий заряд батареи</string>
     <string name="notification_paused_rate_limit">Пауза — достигнут лимит действий в час</string>
     <string name="notification_stopped">Остановлено</string>
@@ -173,7 +178,7 @@
     <string name="settings_active_hours_title">Активные часы</string>
     <string name="settings_active_hours_all_day">Весь день</string>
     <string name="settings_clear_dialog_title">Удалить все данные?</string>
-    <string name="settings_clear_dialog_body">Это навсегда удалит:\n• Все журналы действий\n• Твой демографический профиль и импортированные рекламные профили\n• Твои собственные запросы и сайты\n• Историю персон и персоны, полученные с сопряжённых устройств\n• Сопряжённые устройства и ключ синхронизации этого устройства (для синхронизации их придётся сопрячь заново)\n\nВсе настройки будут сброшены, а движок и синхронизация по LAN остановятся. После перезапуска приманки будут строиться только вокруг синтетической персоны, без данных о тебе.\n\nЭто действие нельзя отменить.</string>
+    <string name="settings_clear_dialog_body">Это навсегда удалит:\n• Все журналы действий\n• Твой демографический профиль и импортированные рекламные профили\n• Твои собственные запросы и сайты\n• Историю персон и персоны, полученные с сопряжённых устройств\n• Сопряжённые устройства и ключ синхронизации этого устройства (для синхронизации их придётся сопрячь заново)\n\nВсе настройки, кроме языка приложения, будут сброшены, а движок и синхронизация по LAN остановятся. После перезапуска приманки будут строиться только вокруг синтетической персоны, без данных о тебе.\n\nЭто действие нельзя отменить.</string>
     <string name="settings_clear_dialog_confirm">Удалить все</string>
 
     <!-- Dashboard screen -->
@@ -246,6 +251,21 @@
     <string name="log_detail_category">Категория</string>
     <string name="log_detail_detail">Детали</string>
     <string name="log_location_route">%1$s, окрестности города %2$s</string>
+    <string name="log_detail_persona_device">Устройство личности: %1$s</string>
+    <string name="log_detail_fingerprint_held">Идентичность устройства не изменена (нет активной личности)</string>
+    <string name="log_detail_no_eligible_url">Нет подходящего адреса</string>
+    <string name="log_detail_no_eligible_domain">Нет подходящего домена</string>
+    <string name="log_detail_search_blocked">Запрос заблокирован фильтром безопасности</string>
+    <string name="log_detail_search_backing_off">Поиск пропущен: все включённые поисковики ждут после проверки на бота</string>
+    <string name="log_detail_location_no_room">Пропущено: нет места для маршрута вдали от чувствительных мест</string>
+    <string name="log_detail_location_strayed">Пропущено: маршрут прошёл слишком близко к чувствительному месту</string>
+    <string name="log_detail_location_anchors_failed">Пропущено: не удалось загрузить список мест вдали от чувствительных мест</string>
+    <string name="log_detail_location_no_city">Пропущено: ни в одном городе региона личности нет места вдали от чувствительных мест</string>
+    <string name="log_detail_location_not_started">Пропущено: модуль местоположения ещё не запущен</string>
+    <string name="log_detail_location_provider_off">Пропущено: источник фиктивных координат не включён</string>
+    <string name="log_detail_location_not_selected">Пропущено: Fauxx не выбрано приложением для фиктивных координат в разделе «Для разработчиков»</string>
+    <string name="log_detail_location_refused">Пропущено: Android отклонил источник фиктивных координат. Перезапустите Fauxx</string>
+    <string name="log_detail_location_register_failed">Пропущено: не удалось зарегистрировать источник фиктивных координат (см. журналы приложения)</string>
     <string name="log_location_mode_walking">Пешком</string>
     <string name="log_location_mode_driving">На машине</string>
     <string name="log_location_mode_stationary">На месте</string>
@@ -417,7 +437,7 @@
     <string name="settings_theme_light_subtitle">Всегда светлая</string>
     <string name="settings_theme_dark_subtitle">Всегда тёмная</string>
     <string name="settings_resume_on_boot_title">Возобновлять после перезагрузки</string>
-    <string name="settings_resume_on_boot_description">После перезагрузки показать уведомление для возобновления защиты. Android запрещает приложениям молча запускаться в фоне, так что нужно касание.</string>
+    <string name="settings_resume_on_boot_description">После перезагрузки возобновлять защиту. В активные часы уведомление попросит касания: Android не позволяет приложениям самим запускаться в фоне. Вне их защита возобновится сама в начале активных часов или тогда попросит касания, если Fauxx нельзя ставить будильники.</string>
     <string name="settings_load_images_title">Загружать изображения на синтетических страницах</string>
     <string name="settings_load_images_description">Вкл.: страницы загружают изображения, как настоящий браузер, поэтому пиксели отслеживания срабатывают, а каждое посещение выглядит для сайта обычным. Выкл.: изображения пропускаются, что сильно экономит трафик, ведь изображения составляют большую часть объёма страницы, но браузер, который никогда не загружает изображения, выглядит необычно, а трекеры на основе пикселей никогда не регистрируют посещение.</string>
     <string name="settings_page_rendering_title">Отрисовывать страницы как на экране</string>
@@ -512,7 +532,7 @@
     <string name="sync_push_button">Отправить текущую личность на сопряжённые устройства</string>
     <!-- #213 -->
     <string name="sync_onboarding_title">Как работает синхронизация по локальной сети</string>
-    <string name="sync_onboarding_steps">1. Включите \"Включить синхронизацию по локальной сети\" на ОБОИХ устройствах.\n2. На каждом устройстве отсканируйте (или вставьте) QR-код ДРУГОГО устройства — сопряжение должно быть выполнено в обе стороны.\n3. Держите оба устройства в одной сети Wi-Fi.\n4. Нажмите \"Отправить текущую личность\".</string>
+    <string name="sync_onboarding_steps">1. Включите \"%1$s\" на ОБОИХ устройствах.\n2. На каждом устройстве отсканируйте (или вставьте) QR-код ДРУГОГО устройства — сопряжение должно быть выполнено в обе стороны.\n3. Держите оба устройства в одной сети Wi-Fi.\n4. Нажмите \"%2$s\".</string>
     <string name="sync_onboarding_blockers">Если устройства не появляются: приложение VPN или прокси либо гостевая сеть Wi-Fi с \"изоляцией клиентов\" может блокировать обнаружение. Используйте сеть без прокси или задайте IP вручную ниже.</string>
     <string name="sync_push_disabled_hint">Включите синхронизацию по локальной сети выше, чтобы отправлять на сопряжённые устройства.</string>
     <string name="sync_status_push_requires_enabled">Сначала включите синхронизацию по локальной сети, затем отправляйте.</string>
@@ -547,7 +567,10 @@
     <string name="sync_status_push_result">Отправлено на %1$d из %2$d узл. Доставка не подтверждается: проверьте на другом устройстве.</string>
     <string name="sync_status_push_result_failures">Отправлено на %1$d из %2$d узл.; нет маршрута к %3$s. Доставка не подтверждается: проверьте на другом устройстве.</string>
     <string name="sync_status_imported">Импортирована подставная личность %1$s (%2$s)</string>
+    <string name="sync_status_not_used_expired">Получена подставная личность %1$s (%2$s), не используется: срок её действия уже истёк.</string>
+    <string name="sync_status_not_used_clock">Получена подставная личность %1$s (%2$s), не используется: она действовала бы дольше, чем возможно для личности. Проверьте дату и время на обоих устройствах.</string>
     <string name="settings_version_info">Fauxx v%1$s (сборка %2$d)</string>
+    <string name="about_version">v%1$s (сборка %2$d)</string>
     <string name="targeting_layer1_description">Усиливает шум, уводя его от заявленных тобой демографических данных</string>
     <string name="targeting_layer1_status_set">Профиль задан</string>
     <string name="targeting_layer1_status_unset">Нет профиля</string>
@@ -601,7 +624,7 @@
     <string name="dashboard_engine_state_paused_until">Пауза, возобновится в %1$s</string>
     <string name="dashboard_action_use_mobile_data">Использовать мобильные данные</string>
     <string name="dashboard_category_distribution_title">РАСПРЕДЕЛЕНИЕ КАТЕГОРИЙ</string>
-    <string name="dashboard_category_other">другое</string>
+    <string name="dashboard_category_other">Другое</string>
     <string name="dashboard_chart_legend_entry">%1$s %2$d%%</string>
     <string name="dashboard_active_persona_title">АКТИВНАЯ ПЕРСОНА</string>
     <string name="dashboard_persona_subtitle">%1$s · %2$s</string>

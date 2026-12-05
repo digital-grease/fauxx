@@ -11,6 +11,7 @@ import com.fauxx.data.model.SyntheticPersona
 import com.fauxx.service.SyncForegroundService
 import com.fauxx.sync.data.PairedPeer
 import com.fauxx.sync.data.PairedPeerRepository
+import com.fauxx.sync.data.ReceivedPersona
 import com.fauxx.sync.data.SyncPersonaStore
 import com.fauxx.sync.discovery.DiscoveredPeer
 import com.fauxx.sync.discovery.NsdDiscovery
@@ -19,6 +20,8 @@ import com.fauxx.sync.pairing.QrRenderer
 import com.fauxx.sync.transport.TcpClient
 import com.fauxx.sync.wire.SyncConstants
 import com.fauxx.targeting.layer3.PersonaHistoryDao
+import com.fauxx.targeting.layer3.SyncedPersonaRefusal
+import com.fauxx.targeting.layer3.syncedPersonaRefusal
 import com.google.gson.Gson
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -99,13 +102,9 @@ class SyncViewModel @Inject constructor(
             )
         }
         // Surface inbound synced personas as a transparency notice (persistence is the gate).
-        syncPersonaStore.observeAll()
-            .onEach { personas ->
-                personas.firstOrNull()?.let {
-                    _uiState.value = _uiState.value.copy(
-                        lastImport = text.getString(R.string.sync_status_imported, it.name, it.id.take(8))
-                    )
-                }
+        syncPersonaStore.observeLatest()
+            .onEach { received ->
+                received?.let { _uiState.value = _uiState.value.copy(lastImport = receivedNotice(text, it)) }
             }
             .launchIn(viewModelScope)
     }
@@ -235,8 +234,32 @@ class SyncViewModel @Inject constructor(
     }
 
     private suspend fun latestLocalPersona(): SyntheticPersona? = withContext(Dispatchers.IO) {
-        personaHistoryDao.getRecentPersonas(0L).firstOrNull()?.let {
-            runCatching { gson.fromJson(it.personaJson, SyntheticPersona::class.java) }.getOrNull()
-        }
+        activeLocalPersona(personaHistoryDao, gson)
     }
+}
+
+/**
+ * The persona this device uses now: the one stored last, as
+ * [com.fauxx.targeting.layer3.PersonaRotationLayer] restores it. Not the newest by `createdAt`: a
+ * persona adopted from a paired device keeps the sender's `createdAt`, so a push sent the newest
+ * locally made persona instead, and two devices pushing to each other swapped personas.
+ */
+internal suspend fun activeLocalPersona(dao: PersonaHistoryDao, gson: Gson): SyntheticPersona? =
+    dao.getRecentByInsertOrder(0L).firstNotNullOfOrNull {
+        runCatching { gson.fromJson(it.personaJson, SyntheticPersona::class.java) }.getOrNull()
+    }
+
+/**
+ * The Sync screen's notice for the persona received last. It said "Imported" also for one that was
+ * refused, while the dashboard kept the old persona and nothing said why. The rule is applied as it
+ * stood when the persona arrived, so the notice does not change as time passes.
+ */
+internal fun receivedNotice(text: Context, received: ReceivedPersona): String {
+    val (persona, receivedAt) = received
+    val res = when (syncedPersonaRefusal(persona, receivedAt)) {
+        null -> R.string.sync_status_imported
+        SyncedPersonaRefusal.EXPIRED -> R.string.sync_status_not_used_expired
+        SyncedPersonaRefusal.EXPIRES_TOO_LATE -> R.string.sync_status_not_used_clock
+    }
+    return text.getString(res, persona.name, persona.id.take(8))
 }

@@ -157,6 +157,8 @@ class DataReset internal constructor(
         // Per-persona cookie jars (#242). A jar still loaded by the stopping engine stays until
         // the next start's sweep, which keeps only the new persona's.
         step("cookie jars") { personaJars.deleteJarsExcept(emptySet()) }
+        // The default profile: every persona's jar on a WebView without MULTI_PROFILE.
+        step("shared WebView storage") { personaJars.clearDefaultStorage() }
 
         // 5. Settings.
         step("layers") {

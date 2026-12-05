@@ -9,12 +9,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedDeque
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A [Timber.Tree] that writes log lines to an encrypted rolling file on disk.
  *
  * Log lines are accumulated in a thread-safe in-memory ring buffer and flushed
- * to disk periodically or when the buffer reaches [FLUSH_THRESHOLD] entries.
+ * to disk when the buffer reaches [FLUSH_THRESHOLD] entries, or [flushDelayMs] after
+ * the first line still waiting, whichever comes first (see [scheduleFlush]).
  * On-disk logs are encrypted with the app's Tink AEAD keyset (AndroidKeyStore-backed).
  *
  * Write policy: each flush appends its drained batch as one or more new encrypted
@@ -32,7 +37,9 @@ import java.util.concurrent.ConcurrentLinkedDeque
  */
 class EncryptedFileTree(
     private val context: Context,
-    private val tinkKeyManager: TinkKeyManager
+    private val tinkKeyManager: TinkKeyManager,
+    /** How long a line may wait in memory before it is written; see [scheduleFlush]. */
+    private val flushDelayMs: Long = FLUSH_DELAY_MS,
 ) : Timber.Tree() {
 
     companion object {
@@ -41,6 +48,8 @@ class EncryptedFileTree(
         private const val MAX_TOTAL_BYTES = 5 * 1024 * 1024L // 5 MB
         private const val MAX_FILE_BYTES = 256 * 1024L // 256 KB per segment
         private const val FLUSH_THRESHOLD = 50
+        private const val FLUSH_DELAY_MS = 30_000L
+        private const val RECENT_CAPACITY = 200
         private const val RING_BUFFER_CAPACITY = 500
         private val ASSOCIATED_DATA = "fauxx_log_file".toByteArray()
         private val DATE_FORMAT = SimpleDateFormat("yyyy-MM-dd_HH", Locale.US)
@@ -48,6 +57,21 @@ class EncryptedFileTree(
     }
 
     private val ringBuffer = ConcurrentLinkedDeque<String>()
+
+    /**
+     * The last [RECENT_CAPACITY] lines, written or not, for [getRecentLines]. Kept apart from
+     * [ringBuffer], which every flush empties: a crash report read that, so it carried only the
+     * lines not yet written, 49 at most and often none.
+     */
+    private val recentLines = ConcurrentLinkedDeque<String>()
+
+    private val flushScheduled = AtomicBoolean(false)
+
+    private val flusher: ScheduledExecutorService by lazy {
+        Executors.newSingleThreadScheduledExecutor { task ->
+            Thread(task, "fauxx-log-flush").apply { isDaemon = true }
+        }
+    }
     private val logDir: File by lazy {
         File(context.filesDir, LOG_DIR).also { dir ->
             if (!dir.exists() && !dir.mkdirs()) {
@@ -74,18 +98,42 @@ class EncryptedFileTree(
         while (ringBuffer.size > RING_BUFFER_CAPACITY) {
             ringBuffer.pollFirst()
         }
+        recentLines.addLast(fullLine)
+        while (recentLines.size > RECENT_CAPACITY) {
+            recentLines.pollFirst()
+        }
 
         if (ringBuffer.size >= FLUSH_THRESHOLD) {
             flush()
+        } else {
+            scheduleFlush()
         }
     }
 
     /**
-     * Returns the most recent [count] log lines from the in-memory ring buffer.
+     * Write what is waiting within [flushDelayMs], even if no more lines come. Lines used to reach
+     * disk only 50 at a time or at an explicit flush, so a quiet night's few lines stayed in memory
+     * and a kill or force-stop lost them: an exported log had nothing from 23:00 to 09:00 although
+     * the engine resumed, LAN sync restarted and the app was relaunched in that time.
+     */
+    private fun scheduleFlush() {
+        if (!flushScheduled.compareAndSet(false, true)) return
+        try {
+            flusher.schedule({
+                flushScheduled.set(false)
+                flush()
+            }, flushDelayMs, TimeUnit.MILLISECONDS)
+        } catch (e: Exception) {
+            flushScheduled.set(false)
+        }
+    }
+
+    /**
+     * Returns the most recent [count] log lines, written to disk or not, up to [RECENT_CAPACITY].
      * Used by [CrashReportWriter] to capture recent context during a crash.
      */
-    fun getRecentLines(count: Int = RING_BUFFER_CAPACITY): List<String> =
-        ringBuffer.toList().takeLast(count)
+    fun getRecentLines(count: Int = RECENT_CAPACITY): List<String> =
+        recentLines.toList().takeLast(count)
 
     /**
      * Flushes buffered log lines to disk by writing the drained batch as one or more
@@ -177,11 +225,14 @@ class EncryptedFileTree(
     }
 
     /**
-     * Deletes all encrypted log files.
+     * Deletes all encrypted log files. Synchronized with [flush], so a flush under way cannot write
+     * a segment after the files are gone.
      */
+    @Synchronized
     fun clearLogs() {
         logDir.listFiles()?.forEach { it.delete() }
         ringBuffer.clear()
+        recentLines.clear()
     }
 
     private fun pruneOldFiles() {

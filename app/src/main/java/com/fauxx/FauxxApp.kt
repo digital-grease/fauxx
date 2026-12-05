@@ -63,6 +63,12 @@ class FauxxApp : Application(), Configuration.Provider {
         AppLocale.load(base)
     }
 
+    /** A language chosen for Fauxx in the system's settings arrives as a configuration change. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::localeManager.isInitialized) localeManager.onConfigurationChanged()
+    }
+
     override fun onCreate() {
         super.onCreate()
 

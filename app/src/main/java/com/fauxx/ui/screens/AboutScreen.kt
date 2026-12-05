@@ -58,7 +58,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 fontFamily = FontFamily.Monospace
             )
             Text(
-                "v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                stringResource(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontFamily = FontFamily.Monospace

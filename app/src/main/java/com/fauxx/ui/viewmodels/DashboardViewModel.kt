@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -274,6 +275,17 @@ class DashboardViewModel @Inject constructor(
     }
 
     private val _enabled = MutableStateFlow(profileRepo.getProfile().enabled)
+
+    init {
+        // Follow the stored switch, not only this screen's taps: Clear All Data and the
+        // notification's Stop turn protection off from elsewhere, and the dashboard kept showing
+        // it on (found by the v0.10.0 end-to-end test). After the stored value itself, only its
+        // changes pass, so an unrelated settings write cannot undo a tap whose own write is still
+        // on its way.
+        viewModelScope.launch {
+            profileRepo.profiles.map { it.enabled }.distinctUntilChanged().collect { _enabled.value = it }
+        }
+    }
 
     /** Whether the DuckDuckGo app is installed (#341); read off the main thread, on start and resume. */
     private val _duckDuckGoInstalled = MutableStateFlow(false)

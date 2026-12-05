@@ -1,6 +1,11 @@
 package com.fauxx.service
 
+import android.app.NotificationManager
+import android.content.Intent
+import androidx.datastore.preferences.core.edit
 import androidx.work.NetworkType
+import com.fauxx.di.PreferenceKeys
+import com.fauxx.di.fauxxDataStore
 import com.fauxx.engine.EngineState
 import com.fauxx.engine.PoisonEngine
 import com.fauxx.engine.modules.MockLocationProviderCleaner
@@ -13,9 +18,13 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -191,5 +200,89 @@ class PhantomForegroundServiceTest {
         service.onDestroy()
 
         verify(exactly = 1) { cleaner.clearOrphanedProvider() }
+    }
+
+    private fun stoppableService(): PhantomForegroundService {
+        val service = Robolectric.buildService(PhantomForegroundService::class.java).get()
+        service.poisonEngine = mockk(relaxed = true) {
+            every { engineState } returns MutableStateFlow(EngineState.ACTIVE)
+        }
+        service.webViewPool = mockk(relaxed = true)
+        service.resumeScheduler = mockk(relaxed = true)
+        service.encryptedFileTree = mockk(relaxed = true)
+        service.mockLocationProviderCleaner = mockk(relaxed = true)
+        return service
+    }
+
+    private fun storedEnabled(service: PhantomForegroundService): Boolean? = runBlocking {
+        service.applicationContext.fauxxDataStore.data.first()[PreferenceKeys.ENABLED]
+    }
+
+    @Test
+    fun `the notification's Stop stores protection as switched off`() {
+        val service = stoppableService()
+        runBlocking { service.applicationContext.fauxxDataStore.edit { it[PreferenceKeys.ENABLED] = true } }
+
+        val stop = PhantomForegroundService.switchOffIntent(service)
+        assertEquals(PhantomForegroundService.ACTION_STOP, stop.action)
+        service.onStartCommand(stop, 0, 1)
+
+        // The write runs on the cleanup scope; the dashboard and the reconcile read it.
+        val deadline = System.currentTimeMillis() + 5_000
+        while (storedEnabled(service) != false && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertEquals(false, storedEnabled(service))
+        assertTrue("service must have called stopSelf", Shadows.shadowOf(service).isStoppedBySelf)
+    }
+
+    @Test
+    fun `the app's own stop leaves the stored switch to its caller`() {
+        val service = stoppableService()
+        runBlocking { service.applicationContext.fauxxDataStore.edit { it[PreferenceKeys.ENABLED] = true } }
+
+        // The dashboard, Clear All Data and the receivers store their own value before stopping;
+        // a stop racing a quick switch back on must not overwrite it.
+        service.onStartCommand(PhantomForegroundService.stopIntent(service), 0, 1)
+        Thread.sleep(300)
+        assertEquals(true, storedEnabled(service))
+        assertTrue(Shadows.shadowOf(service).isStoppedBySelf)
+    }
+
+    private fun serviceIn(state: EngineState): PhantomForegroundService =
+        Robolectric.buildService(PhantomForegroundService::class.java).get().also {
+            it.poisonEngine = mockk(relaxed = true) { every { engineState } returns MutableStateFlow(state) }
+            it.webViewPool = mockk(relaxed = true)
+            it.resumeScheduler = mockk(relaxed = true)
+            it.encryptedFileTree = mockk(relaxed = true)
+        }
+
+    private fun notifications(service: PhantomForegroundService) =
+        Shadows.shadowOf(service.getSystemService(NotificationManager::class.java))
+
+    @Test
+    fun `an update that lands after the resign does not bring the notification back`() {
+        // On Android 16, 3 of 4 quiet-hours resigns left "Paused, outside active hours" in the
+        // shade with Open and Stop, not clearable, and no service behind it: the state collector's
+        // update for the pause raced the resign's removal.
+        val service = serviceIn(EngineState.PAUSED_QUIET_HOURS)
+        service.updateNotification()
+        assertNotNull(notifications(service).getNotification(1))
+
+        service.onEngineResigned(ResumeSpec.AtTime(0L))
+        assertNull("the resign removes it", notifications(service).getNotification(1))
+
+        service.updateNotification() // the collector's late update
+        assertNull("a late update must not post it again", notifications(service).getNotification(1))
+    }
+
+    @Test
+    fun `the metered-Wi-Fi notice goes once the engine runs again, not while it is paused`() {
+        // It stayed in the shade through the next day after the network was unmetered.
+        val service = serviceIn(EngineState.PAUSED_METERED_WIFI)
+        postMeteredWifiNotice(service)
+        service.onEngineState(EngineState.PAUSED_METERED_WIFI)
+        assertNotNull(notifications(service).getNotification(METERED_WIFI_NOTIFICATION_ID))
+
+        service.onEngineState(EngineState.ACTIVE)
+        assertNull(notifications(service).getNotification(METERED_WIFI_NOTIFICATION_ID))
     }
 }

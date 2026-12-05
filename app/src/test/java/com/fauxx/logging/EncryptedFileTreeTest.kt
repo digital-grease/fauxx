@@ -228,4 +228,29 @@ class EncryptedFileTreeTest {
             total <= maxTotalBytes
         )
     }
+
+    @Test
+    fun `a few lines reach the disk without waiting for fifty more`() {
+        // Second v0.10.0 end-to-end test: a quiet night's lines stayed in memory, and a kill lost
+        // them; the exported log had nothing from 23:00 to 09:00.
+        val quick = EncryptedFileTree(context, tink, flushDelayMs = 50)
+        quick.log(Log.INFO, "engine resumed at the opening")
+        quick.log(Log.INFO, "LAN sync restarted")
+
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!quick.readAllLogs().contains("LAN sync restarted") && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+        }
+        val written = quick.readAllLogs()
+        assertTrue(written, written.contains("engine resumed at the opening") && written.contains("LAN sync restarted"))
+    }
+
+    @Test
+    fun `a crash report still gets the recent lines after they are written`() {
+        // It read the buffer a flush empties, so it carried 49 lines at most and often none.
+        repeat(10) { logLine("line $it") }
+        tree.flush()
+
+        assertEquals((0 until 10).map { "line $it" }, tree.getRecentLines().map { it.substringAfter(": ") })
+    }
 }

@@ -10,7 +10,11 @@
     <string name="notification_channel_name">Protection de la vie privée</string>
     <string name="notification_channel_desc">Notifications liées à la diversification de navigation en arrière-plan de Fauxx</string>
     <string name="notification_title">Fauxx</string>
-    <string name="notification_active">Génération d\'une activité de navigation variée — %d actions aujourd\'hui</string>
+    <plurals name="notification_active">
+        <item quantity="one">Génération d\'une activité de navigation variée — %d action aujourd\'hui</item>
+        <item quantity="many">Génération d\'une activité de navigation variée — %d actions aujourd\'hui</item>
+        <item quantity="other">Génération d\'une activité de navigation variée — %d actions aujourd\'hui</item>
+    </plurals>
     <string name="notification_paused_battery">En pause — batterie faible</string>
     <string name="notification_paused_rate_limit">En pause — limite horaire atteinte</string>
     <string name="notification_stopped">Arrêté</string>
@@ -180,6 +184,21 @@
     <string name="log_detail_category">Catégorie</string>
     <string name="log_detail_detail">Détail</string>
     <string name="log_location_route">%1$s près de %2$s</string>
+    <string name="log_detail_persona_device">Appareil de la persona : %1$s</string>
+    <string name="log_detail_fingerprint_held">Identité de l\'appareil inchangée (aucune persona active)</string>
+    <string name="log_detail_no_eligible_url">Aucune URL disponible</string>
+    <string name="log_detail_no_eligible_domain">Aucun domaine disponible</string>
+    <string name="log_detail_search_blocked">Recherche bloquée par le filtre de sécurité</string>
+    <string name="log_detail_search_backing_off">Recherche ignorée : tous les moteurs activés patientent après une vérification anti-robot</string>
+    <string name="log_detail_location_no_room">Ignoré : pas de place pour un trajet à l\'écart des lieux sensibles</string>
+    <string name="log_detail_location_strayed">Ignoré : le trajet passait trop près d\'un lieu sensible</string>
+    <string name="log_detail_location_anchors_failed">Ignoré : la liste des lieux à l\'écart des lieux sensibles n\'a pas pu être chargée</string>
+    <string name="log_detail_location_no_city">Ignoré : aucune ville de la région de la persona n\'a de lieu à l\'écart des lieux sensibles</string>
+    <string name="log_detail_location_not_started">Ignoré : le module de position n\'a pas encore démarré</string>
+    <string name="log_detail_location_provider_off">Ignoré : le fournisseur de position fictive n\'est pas activé</string>
+    <string name="log_detail_location_not_selected">Ignoré : Fauxx n\'est pas l\'appli de position fictive dans Options pour les développeurs</string>
+    <string name="log_detail_location_refused">Ignoré : Android a refusé le fournisseur de position fictive. Redémarrez Fauxx</string>
+    <string name="log_detail_location_register_failed">Ignoré : le fournisseur de position fictive n\'a pas pu être enregistré (voir les journaux de l\'appli)</string>
     <string name="log_location_mode_walking">À pied</string>
     <string name="log_location_mode_driving">En voiture</string>
     <string name="log_location_mode_stationary">Immobile</string>
@@ -343,7 +362,7 @@
     <string name="settings_charging_intensity_description">Utilisée quand le téléphone est branché sur un Wi-Fi non limité. Les données mobiles et les Wi-Fi limités gardent leur propre réglage, et les heures actives, l\'économiseur de batterie et les seuils de batterie s\'appliquent toujours.</string>
     <string name="settings_charging_intensity_not_higher">Pas plus élevée que votre intensité en Wi-Fi : la charge ne change rien.</string>
     <string name="settings_resume_on_boot_title">Reprendre après redémarrage</string>
-    <string name="settings_resume_on_boot_description">Après un redémarrage, afficher une notification pour reprendre la protection. Android empêche les applications de démarrer silencieusement en arrière-plan, donc un appui est requis.</string>
+    <string name="settings_resume_on_boot_description">Après un redémarrage, reprendre la protection. Pendant vos heures actives, une notification demande un appui, car Android n\'autorise pas les applications à démarrer seules en arrière-plan. En dehors, la protection reprend d\'elle-même au début de vos heures actives, ou demande alors un appui si Fauxx n\'a pas le droit de programmer des alarmes.</string>
     <string name="settings_load_images_title">Charger les images des pages synthétiques</string>
     <string name="settings_load_images_description">Activé : les pages chargent les images comme un vrai navigateur, donc les pixels de suivi se déclenchent et chaque visite paraît normale au site. Désactivé : les images sont ignorées, ce qui économise beaucoup de données car elles représentent l\'essentiel du poids d\'une page, mais un navigateur qui ne charge jamais d\'images est inhabituel, et les traqueurs à pixel n\'enregistrent jamais la visite.</string>
     <string name="settings_page_rendering_title">Afficher les pages comme à l\'écran</string>
@@ -440,7 +459,7 @@
     <string name="sync_push_button">Envoyer la persona actuelle aux appareils appairés</string>
     <!-- #213 -->
     <string name="sync_onboarding_title">Comment fonctionne la synchro LAN</string>
-    <string name="sync_onboarding_steps">1. Activez \"Activer la synchro LAN\" sur LES DEUX appareils.\n2. Sur chaque appareil, scannez (ou collez) le QR de l\'AUTRE appareil — l\'appairage doit se faire dans les deux sens.\n3. Gardez les deux appareils sur le même Wi-Fi.\n4. Touchez \"Envoyer la persona actuelle\".</string>
+    <string name="sync_onboarding_steps">1. Activez \"%1$s\" sur LES DEUX appareils.\n2. Sur chaque appareil, scannez (ou collez) le QR de l\'AUTRE appareil — l\'appairage doit se faire dans les deux sens.\n3. Gardez les deux appareils sur le même Wi-Fi.\n4. Touchez \"%2$s\".</string>
     <string name="sync_onboarding_blockers">Si les appareils n\'apparaissent pas : une app VPN ou proxy, ou un réseau Wi-Fi invité/\"isolation des clients\", peut bloquer la découverte. Utilisez un réseau sans proxy, ou définissez une IP manuelle ci-dessous.</string>
     <string name="sync_push_disabled_hint">Activez la synchro LAN ci-dessus pour envoyer à vos appareils appairés.</string>
     <string name="sync_status_push_requires_enabled">Activez d\'abord la synchro LAN, puis envoyez.</string>
@@ -475,9 +494,12 @@
     <string name="sync_status_push_result">Envoyé à %1$d pair(s) sur %2$d. La réception n\'est pas confirmée : vérifiez sur l\'autre appareil.</string>
     <string name="sync_status_push_result_failures">Envoyé à %1$d pair(s) sur %2$d ; aucune route vers %3$s. La réception n\'est pas confirmée : vérifiez sur l\'autre appareil.</string>
     <string name="sync_status_imported">Persona leurre %1$s importée (%2$s)</string>
+    <string name="sync_status_not_used_expired">Persona leurre %1$s reçue (%2$s), non utilisée : elle avait déjà expiré.</string>
+    <string name="sync_status_not_used_clock">Persona leurre %1$s reçue (%2$s), non utilisée : elle durerait plus longtemps qu\'une persona ne le peut. Vérifiez la date et l\'heure des deux appareils.</string>
     <string name="settings_version_info">Fauxx v%1$s (build %2$d)</string>
+    <string name="about_version">v%1$s (build %2$d)</string>
     <string name="settings_clear_dialog_title">Effacer toutes les données ?</string>
-    <string name="settings_clear_dialog_body">Cela supprimera définitivement :\n• Tous les journaux d\'actions\n• Ton profil démographique et les profils publicitaires importés\n• Tes propres recherches et sites\n• L\'historique des personas générés et les personas reçus d\'appareils appairés\n• Tes appareils appairés et la clé de synchronisation de cet appareil (il faudra les appairer à nouveau)\n\nTous les paramètres seront réinitialisés à leurs valeurs par défaut, et le moteur et la synchronisation LAN s\'arrêteront. Une fois relancé, ses leurres seront façonnés uniquement par un persona synthétique, sans aucune donnée sur toi.\n\nCette action est irréversible.</string>
+    <string name="settings_clear_dialog_body">Cela supprimera définitivement :\n• Tous les journaux d\'actions\n• Ton profil démographique et les profils publicitaires importés\n• Tes propres recherches et sites\n• L\'historique des personas générés et les personas reçus d\'appareils appairés\n• Tes appareils appairés et la clé de synchronisation de cet appareil (il faudra les appairer à nouveau)\n\nTous les paramètres sauf la langue de l\'appli seront réinitialisés à leurs valeurs par défaut, et le moteur et la synchronisation LAN s\'arrêteront. Une fois relancé, ses leurres seront façonnés uniquement par un persona synthétique, sans aucune donnée sur toi.\n\nCette action est irréversible.</string>
     <string name="settings_clear_dialog_confirm">Tout effacer</string>
 
     <!-- Targeting screen — LLM-DRAFTED 2026-05-16, PENDING NATIVE-SPEAKER REVIEW -->
@@ -578,7 +600,7 @@
     <string name="dashboard_action_use_mobile_data">Utiliser les données mobiles</string>
     <string name="dashboard_category_distribution_title">RÉPARTITION DES CATÉGORIES</string>
     <string name="dashboard_category_distribution_help">Montre comment ton bruit synthétique est réparti entre les catégories de sujets. Une répartition plus large signifie que les traqueurs voient un profil plus confus. Les catégories sont pondérées par le moteur de ciblage pour maximiser la distance avec tes centres d\'intérêt réels.</string>
-    <string name="dashboard_category_other">autre</string>
+    <string name="dashboard_category_other">Autre</string>
     <string name="dashboard_chart_legend_entry">%1$s %2$d%%</string>
     <string name="dashboard_active_persona_title">PERSONA ACTIVE</string>
     <string name="dashboard_active_persona_help">Une identité synthétique que le moteur adopte pendant un à trois mois. L\'activité est pondérée vers les centres d\'intérêt de cette persona pour créer un bruit cohérent dans le temps — ce qui complique le filtrage du faux signal par les traqueurs. Les personas tournent automatiquement.</string>

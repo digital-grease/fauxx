@@ -34,7 +34,8 @@ class NotificationPromptTest {
         asked: Boolean? = false,
         canAsk: Boolean = false,
         sdk: Int = 34,
-    ) = notificationPrompt(engine, enabled, granted, asked, canAsk, sdk)
+        asking: Boolean = false,
+    ) = notificationPrompt(engine, enabled, granted, asked, canAsk, sdk, asking)
 
     @Test
     fun `an upgrader with the engine on and no permission is asked once`() {
@@ -49,6 +50,14 @@ class NotificationPromptTest {
     @Test
     fun `after asking, a blocked request sends the user to the settings`() {
         assertEquals(NOTICE_SETTINGS, prompt(asked = true, canAsk = false))
+    }
+
+    @Test
+    fun `nothing behind the first ask's dialog until the user answers`() {
+        // Marked as asked before the dialog opens, and Android only reports it can ask again
+        // after a denial: without this the notice showed its settings button behind the dialog.
+        assertEquals(NONE, prompt(asked = true, canAsk = false, asking = true))
+        assertEquals(NOTICE_ASK, prompt(asked = true, canAsk = true, asking = false))
     }
 
     @Test
