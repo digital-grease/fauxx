@@ -257,6 +257,15 @@ object SameSiteLinks {
         "mp3", "mp4", "mov", "avi", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "xml", "json", "ics",
     )
 
+    /**
+     * Whether [url] names a file rather than a page (a PDF, an archive, an image, a document), by
+     * the extension of its last path segment. A WebView shows none of them as a page.
+     */
+    fun isFile(url: String): Boolean {
+        val path = runCatching { URI(url).path }.getOrNull().orEmpty().lowercase()
+        return path.split('/').lastOrNull { it.isNotBlank() }?.substringAfterLast('.', "") in SKIPPED_EXTENSIONS
+    }
+
     /** [url] without its fragment, for telling pages apart. */
     fun normalize(url: String): String = url.substringBefore('#').removeSuffix("/")
 
@@ -317,7 +326,7 @@ object SameSiteLinks {
         val uri = runCatching { URI(url) }.getOrNull() ?: return true
         val segments = uri.path.orEmpty().lowercase().split('/').filter { it.isNotBlank() }
         if (segments.any { it in SKIPPED_WORDS || it.substringBeforeLast('.') in SKIPPED_WORDS }) return true
-        if (segments.lastOrNull()?.substringAfterLast('.', "") in SKIPPED_EXTENSIONS) return true
+        if (isFile(url)) return true
         val query = uri.rawQuery.orEmpty().lowercase()
         if (SKIPPED_WORDS.any { word -> query.contains("$word=") || query.contains("=$word") }) return true
         return query.split('&').any { param ->

@@ -153,10 +153,16 @@ fun DashboardScreen(
         }
     }
 
+    // The one-time ask's dialog is up (the notice waits for the answer).
+    var askingNotifications by remember { mutableStateOf(false) }
+
     // Asking for notifications on their own, not as part of switching the engine on.
     val notificationOnlyLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { _ -> refreshNotificationState() }
+    ) { _ ->
+        askingNotifications = false
+        refreshNotificationState()
+    }
 
     val notificationPrompt = notificationPrompt(
         engineEnabled = uiState.engineEnabled,
@@ -164,10 +170,12 @@ fun DashboardScreen(
         permissionGranted = notificationPermissionGranted,
         askedBefore = notificationAsked,
         canAskAgain = canAskNotificationsAgain,
+        askingNow = askingNotifications,
     )
     // Someone who switched the engine on in a version that never asked: ask once, on its own.
     LaunchedEffect(notificationPrompt) {
         if (notificationPrompt == NotificationPrompt.ASK && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            askingNotifications = true
             viewModel.markNotificationPermissionAsked()
             notificationOnlyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -733,9 +741,14 @@ private fun ChartLegend(
     }
 }
 
+/** Test tag of the dashboard's persona card. */
+internal const val PERSONA_CARD_TAG = "persona_card"
+
 @Composable
-private fun PersonaCard(name: String, ageRange: String, profession: String, interests: String) {
+internal fun PersonaCard(name: String, ageRange: String, profession: String, interests: String) {
+    // Full width like the cards above and below it; it wrapped its content and stood narrower.
     Card(
+        modifier = Modifier.fillMaxWidth().testTag(PERSONA_CARD_TAG),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {

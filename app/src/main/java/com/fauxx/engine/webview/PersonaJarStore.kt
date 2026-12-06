@@ -1,12 +1,16 @@
 package com.fauxx.engine.webview
 
 import android.webkit.CookieManager
+import android.webkit.WebStorage
 import android.webkit.WebView
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import timber.log.Timber
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -164,6 +168,32 @@ class PersonaJarStore @Inject constructor() {
     }
 
     /**
+     * Empty the default profile: its cookies and its web storage (local storage, IndexedDB and the
+     * rest of what [WebStorage] holds).
+     *
+     * Without MULTI_PROFILE every persona browses in the default profile, so Clear All Data must
+     * empty it, or the next persona starts with the old ones' cookies and a tracker can link them
+     * (found by the v0.10.0 end-to-end test: 280 cookies from 85 hosts survived a reset). With
+     * MULTI_PROFILE the default profile holds only what a WebView loads before its persona's jar
+     * is bound, which is nothing, so emptying it is harmless.
+     *
+     * Runs on the main thread, as CookieManager's callback needs a looper. A WebView that never
+     * calls back cannot hold the reset up for more than a few seconds.
+     */
+    suspend fun clearDefaultStorage() = withContext(Dispatchers.Main.immediate) {
+        runCatching {
+            val cookies = CookieManager.getInstance()
+            val removed = withTimeoutOrNull(CLEAR_TIMEOUT_MS) {
+                suspendCancellableCoroutine { done -> cookies.removeAllCookies { done.resume(it) } }
+            }
+            cookies.flush()
+            Timber.d("Default profile cookies removed: %s", removed ?: "timed out")
+        }.onFailure { Timber.w(it, "Could not remove the default profile's cookies") }
+        runCatching { WebStorage.getInstance().deleteAllData() }
+            .onFailure { Timber.w(it, "Could not clear the default profile's web storage") }
+    }
+
+    /**
      * The sweep proper. Uses [Dispatchers.Main.immediate] rather than [Dispatchers.Main]: when the
      * caller is already on the main thread this runs inline instead of posting to a looper the
      * caller may be blocking, which removes that deadlock class rather than merely avoiding it.
@@ -194,6 +224,9 @@ class PersonaJarStore @Inject constructor() {
          * namespace, which retires every old jar through the ordinary sweep.
          */
         const val JAR_NAMESPACE = "fauxx-jar-v1"
+
+        /** How long [clearDefaultStorage] waits for CookieManager to report back. */
+        const val CLEAR_TIMEOUT_MS = 5_000L
 
         /** Marks a profile as ours, so the sweep never touches a jar it did not create. */
         const val JAR_PREFIX = "p"

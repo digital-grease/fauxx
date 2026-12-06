@@ -373,26 +373,21 @@ class PersonaRotationLayer @Inject constructor(
     internal suspend fun adoptSyncedPersonaInternal(persona: SyntheticPersona) {
         try {
             val now = clock.currentTimeMillis()
-            if (now > persona.activeUntil) {
-                Timber.i("LAN sync: ignoring already-expired synced persona ${persona.id}")
-                return
-            }
-            // Bound activeUntil from ABOVE as well, against the LOCAL clock. SyncMessage
-            // validates only that the field is present, and the realistic trigger is not a
-            // hostile peer but a paired device whose clock is months fast: it mints a perfectly
-            // legitimate 30-90 day persona, so clamping the LIFETIME would never engage, yet the
-            // receiver sees an activeUntil far in its own future. Every rotation decision reads
-            // activeUntil raw (the expiry ticker, needsPersonaRefresh, and the restore election),
-            // so adopting it would stop Layer 3 rotating for the life of the process.
-            val latestPlausible = now + PersonaGenerator.MAX_LIFETIME_MS
-            if (persona.activeUntil > latestPlausible) {
-                Timber.w(
-                    "LAN sync: ignoring persona ${persona.id} expiring " +
-                        "${(persona.activeUntil - now) / 86_400_000L} days out, beyond the " +
-                        "${PersonaGenerator.MAX_LIFETIME_MS / 86_400_000L}-day maximum lifetime " +
-                        "(peer clock skew?)"
-                )
-                return
+            when (syncedPersonaRefusal(persona, now)) {
+                SyncedPersonaRefusal.EXPIRED -> {
+                    Timber.i("LAN sync: ignoring already-expired synced persona ${persona.id}")
+                    return
+                }
+                SyncedPersonaRefusal.EXPIRES_TOO_LATE -> {
+                    Timber.w(
+                        "LAN sync: ignoring persona ${persona.id} expiring " +
+                            "${(persona.activeUntil - now) / 86_400_000L} days out, beyond the " +
+                            "${PersonaGenerator.MAX_LIFETIME_MS / 86_400_000L}-day maximum lifetime " +
+                            "(peer clock skew?)"
+                    )
+                    return
+                }
+                null -> Unit
             }
             if (_currentPersona.value?.id == persona.id) return // idempotent: already active
             _previousPersona.value = null
@@ -541,3 +536,26 @@ class PersonaRotationLayer @Inject constructor(
  * persona's favourite sites (#322), which change on their own schedule as well.
  */
 enum class PersonaChannel { LOCATION, APP_SIGNAL, RHYTHM, WEIGHTS, QUERY, DEVICE, SEARCH, SITES }
+
+/** Why a persona received from a paired device is not adopted; see [syncedPersonaRefusal]. */
+enum class SyncedPersonaRefusal { EXPIRED, EXPIRES_TOO_LATE }
+
+/**
+ * Whether a persona received from a paired device at [now] is refused, and why; null if it may be
+ * adopted. Shared by the adoption and by the Sync screen's notice, which says so when a received
+ * persona was not used.
+ *
+ * - [SyncedPersonaRefusal.EXPIRED]: adopting a dead identity would rotate it out at once.
+ * - [SyncedPersonaRefusal.EXPIRES_TOO_LATE]: `activeUntil` is bounded from above as well, against
+ *   the local clock. SyncMessage validates only that the field is present, and the realistic
+ *   trigger is not a hostile peer but a paired device whose clock is months fast: it mints a
+ *   perfectly legitimate 30-90 day persona, so clamping the lifetime would never engage, yet the
+ *   receiver sees an activeUntil far in its own future. Every rotation decision reads activeUntil
+ *   raw (the expiry ticker, needsPersonaRefresh, and the restore election), so adopting it would
+ *   stop Layer 3 rotating for the life of the process.
+ */
+fun syncedPersonaRefusal(persona: SyntheticPersona, now: Long): SyncedPersonaRefusal? = when {
+    now > persona.activeUntil -> SyncedPersonaRefusal.EXPIRED
+    persona.activeUntil > now + PersonaGenerator.MAX_LIFETIME_MS -> SyncedPersonaRefusal.EXPIRES_TOO_LATE
+    else -> null
+}

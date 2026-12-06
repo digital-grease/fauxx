@@ -56,6 +56,23 @@ class SerpLinkSelectorTest {
     }
 
     @Test
+    fun `a file is never a result, and the host's page behind it still is`() {
+        // The second v0.10.0 end-to-end run clicked a DuckDuckGo result that was a PDF on cdn.who.int.
+        val hrefs = listOf(
+            "https://cdn.who.int/media/docs/default-source/gbci_25-faq-breast-self-exam.pdf?sfvrsn=1",
+            "https://cdn.who.int/news-room/fact-sheets/detail/breast-cancer",
+            "https://files.example.org/report.DOCX",
+            "https://files.example.org/archive.zip",
+        )
+        repeat(20) { seed ->
+            assertEquals(
+                listOf("https://cdn.who.int/news-room/fact-sheets/detail/breast-cancer"),
+                select(hrefs, random = Random(seed)),
+            )
+        }
+    }
+
+    @Test
     fun `engine families match whole host labels not substrings`() {
         // "googleblog.com" contains "google" as a substring but not as a label.
         val hrefs = listOf("https://googleblog.com/post", "https://blog.google/post")

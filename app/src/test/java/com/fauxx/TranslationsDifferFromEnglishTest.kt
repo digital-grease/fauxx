@@ -29,7 +29,7 @@ class TranslationsDifferFromEnglishTest {
             "action_type_cookie_harvest", "category_agriculture", "category_finance", "category_fitness",
             "category_sports", "dashboard_samsung_sleep_guide", "faq_title", "help_menu_faq",
             "log_detail_type", "modules_title", "nav_modules", "onboarding_profession_title", "region_canada",
-            "region_france", "settings_intensity_extreme", "settings_version_info",
+            "region_france", "settings_intensity_extreme", "settings_version_info", "about_version",
             "targeting_profile_row_profession",
         ),
         "ru" to setOf("faq_title", "help_menu_faq"),

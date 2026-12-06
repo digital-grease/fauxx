@@ -1,5 +1,7 @@
 package com.fauxx.service
 
+import kotlinx.coroutines.flow.dropWhile
+import android.content.res.Configuration
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -26,6 +28,7 @@ import com.fauxx.sync.transport.TcpClient
 import com.fauxx.sync.wire.SyncConstants
 import com.fauxx.targeting.layer3.PersonaRotationLayer
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -98,6 +101,7 @@ class SyncForegroundService : Service() {
         isRunning = true
         if (!started) {
             started = true
+            watchLanguage()
             startSession()
         }
         // Never auto-restart from the background: a background FGS start would throw on modern
@@ -169,6 +173,10 @@ class SyncForegroundService : Service() {
                         tcpClient.setRoute(key, addr)
                     }
                 }
+            } catch (e: CancellationException) {
+                // The session ending (the collector above never returns), not a failure: it was
+                // logged as "session startup failed" on every stop.
+                throw e
             } catch (e: Exception) {
                 Timber.w(e, "LAN sync: session startup failed")
             }
@@ -205,6 +213,29 @@ class SyncForegroundService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /**
+     * Keeps the running notification in the app's language. It is built once, at the start, and
+     * a language changed while sync ran left it in the old one until the next start (v0.10.0
+     * end-to-end test). Below Android 13 the language chosen in the app arrives through
+     * [AppLocale]; from Android 13 the system's per-app language arrives as a configuration change.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal fun watchLanguage() {
+        val startedIn = AppLocale.tag.value
+        // Not drop(1): a change made before this collector subscribes would be the first value.
+        scope.launch { AppLocale.tag.dropWhile { it == startedIn }.collect { repostNotification() } }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (isRunning) repostNotification()
+    }
+
+    private fun repostNotification() {
+        runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification()) }
+            .onFailure { Timber.w(it, "LAN sync: could not update the notification's language") }
+    }
 
     private fun buildNotification(): Notification {
         val tapIntent = packageManager.getLaunchIntentForPackage(packageName)

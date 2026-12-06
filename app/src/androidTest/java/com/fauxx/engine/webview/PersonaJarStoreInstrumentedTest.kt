@@ -135,6 +135,23 @@ class PersonaJarStoreInstrumentedTest {
      * so anything inside that needs a main-thread callback (setCookie's, for one) can never
      * complete. Look the CookieManager up here, then do the cookie work outside.
      */
+    /**
+     * Clear All Data empties the default profile, where every persona browses when the WebView
+     * has no MULTI_PROFILE (found by the v0.10.0 end-to-end test: cookies survived a reset).
+     * Runs on every WebView, with or without MULTI_PROFILE.
+     */
+    @Test
+    fun clearDefaultStorageRemovesTheDefaultProfilesCookies() {
+        val cm = onUiThread { CookieManager.getInstance() }
+        setCookieBlocking(cm, "https://reset-check.example/", "persona=old; Max-Age=86400")
+        assertNotNull("cookie not written", onUiThread { cm.getCookie("https://reset-check.example/") })
+
+        // From a background thread, as DataReset calls it: the store hops to the main thread.
+        runBlocking { store.clearDefaultStorage() }
+
+        assertNull("the default profile kept a cookie", onUiThread { cm.getCookie("https://reset-check.example/") })
+    }
+
     private fun <T> onUiThread(body: () -> T): T {
         var result: T? = null
         var thrown: Throwable? = null

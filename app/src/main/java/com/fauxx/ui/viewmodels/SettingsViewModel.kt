@@ -5,7 +5,10 @@ import com.fauxx.data.model.DnsMode
 import com.fauxx.engine.webview.WebViewCapabilities
 import com.fauxx.network.dns.DohPresets
 import com.fauxx.network.dns.PlainDnsServer
+import com.fauxx.service.EngineRecheck
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import androidx.lifecycle.ViewModel
@@ -87,6 +90,21 @@ data class LanguageUiState(
     val shippedLocales: Set<SupportedLocale> = emptySet()
 )
 
+/** How long a changed setting must hold before [EngineRecheck] runs; see [SettingsViewModel]. */
+internal const val RECHECK_AFTER_MS = 1_500L
+
+/**
+ * Whether [new] changes a setting that decides if the engine may run now, and so could bring back a
+ * resigned engine: its active hours, the mobile-data level (a metered or mobile network) and the
+ * battery floors. Not the Battery Saver switch: that pause never resigns.
+ */
+internal fun changesWhenTheEngineMayRun(old: SettingsUiState, new: SettingsUiState): Boolean =
+    old.allowedHoursStart != new.allowedHoursStart ||
+        old.allowedHoursEnd != new.allowedHoursEnd ||
+        old.mobileIntensity != new.mobileIntensity ||
+        old.batteryThresholdBattery != new.batteryThresholdBattery ||
+        old.batteryThresholdCharging != new.batteryThresholdCharging
+
 /** Outcome of [SettingsViewModel.saveDohCustom], so the screen can mark the right field. */
 enum class DohSaveResult {
     SAVED,
@@ -111,8 +129,12 @@ class SettingsViewModel @Inject constructor(
     private val encryptedFileTree: EncryptedFileTree,
     private val localeManager: LocaleManager,
     private val dataReset: DataReset,
+    private val engineRecheck: EngineRecheck,
     private val webViewCapabilities: WebViewCapabilities = WebViewCapabilities.SYSTEM,
 ) : ViewModel() {
+
+    /** The pending [EngineRecheck] after a change to when the engine may run; see [update]. */
+    private var recheckJob: Job? = null
 
     /**
      * Whether custom DNS can be offered at all (#227): it needs a WebView with `PROXY_OVERRIDE`.
@@ -323,8 +345,18 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun update(transform: (SettingsUiState) -> SettingsUiState) {
-        val new = transform(_uiState.value)
+        val old = _uiState.value
+        val new = transform(old)
         _uiState.value = new
+        if (changesWhenTheEngineMayRun(old, new)) {
+            // Once the value has settled: the hour and battery sliders report every step of a drag,
+            // and a step that briefly allowed running would start the engine for nothing.
+            recheckJob?.cancel()
+            recheckJob = viewModelScope.launch {
+                delay(RECHECK_AFTER_MS)
+                engineRecheck.startIfResigned()
+            }
+        }
         viewModelScope.launch {
             profileRepo.updateProfile { current ->
                 current.copy(

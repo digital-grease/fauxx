@@ -89,3 +89,12 @@ fun postMeteredWifiNotice(context: Context) {
         Timber.w(e, "Failed to post the metered-Wi-Fi notice (SecurityException)")
     }
 }
+
+/**
+ * Take the metered-Wi-Fi explanation back once the engine runs again. Nothing else removes it but
+ * a tap, so it stayed in the shade, saying protection was paused, long after the network was
+ * unmetered or the user had opted in to mobile data.
+ */
+fun withdrawMeteredWifiNotice(context: Context) {
+    NotificationManagerCompat.from(context).cancel(METERED_WIFI_NOTIFICATION_ID)
+}

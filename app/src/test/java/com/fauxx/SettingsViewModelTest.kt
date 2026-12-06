@@ -5,7 +5,11 @@ import com.fauxx.data.model.MIN_ACTIVE_SEARCH_ENGINES
 import com.fauxx.data.model.PoisonProfile
 import com.fauxx.engine.modules.SEARCH_ENGINE_IDS
 import com.fauxx.engine.PoisonProfileRepository
+import com.fauxx.data.model.BatteryThresholdType
+import com.fauxx.data.model.IntensityLevel
 import com.fauxx.locale.LocaleManager
+import com.fauxx.service.EngineRecheck
+import com.fauxx.ui.viewmodels.RECHECK_AFTER_MS
 import com.fauxx.logging.EncryptedFileTree
 import com.fauxx.support.MainDispatcherRule
 import com.fauxx.ui.viewmodels.SettingsViewModel
@@ -15,6 +19,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -47,8 +52,46 @@ class SettingsViewModelTest {
         every { userOverrideFlow } returns MutableStateFlow(null)
     }
     private val dataReset: DataReset = mockk(relaxed = true)
+    private val engineRecheck: EngineRecheck = mockk(relaxed = true)
 
-    private fun viewModel() = SettingsViewModel(profileRepo, encryptedFileTree, localeManager, dataReset)
+    private fun viewModel() = SettingsViewModel(profileRepo, encryptedFileTree, localeManager, dataReset, engineRecheck)
+
+    // --- e2e run 2: a resigned engine and the settings that decide when it may run ---
+
+    @Test
+    fun `widening the active hours starts a resigned engine once the value settles`() = runTest {
+        // On Android 16 the engine resigned at 03:02 with hours 9-17; setting them to all day left
+        // it off, the dashboard still saying "back at 09:00", until the app was opened again.
+        val vm = viewModel()
+        vm.setAllowedHoursStart(0)
+        vm.setAllowedHoursStart(1) // a slider reports every step of a drag
+        vm.setAllowedHoursEnd(0)
+        advanceTimeBy(RECHECK_AFTER_MS - 1)
+        coVerify(exactly = 0) { engineRecheck.startIfResigned() }
+        advanceTimeBy(2)
+        coVerify(exactly = 1) { engineRecheck.startIfResigned() }
+    }
+
+    @Test
+    fun `the mobile-data level and the battery floors also start a resigned engine`() = runTest {
+        val vm = viewModel()
+        vm.setMobileIntensity(IntensityLevel.LOW)
+        advanceTimeBy(RECHECK_AFTER_MS + 1)
+        vm.setBatteryThreshold(5, BatteryThresholdType.BATTERY)
+        advanceTimeBy(RECHECK_AFTER_MS + 1)
+        coVerify(exactly = 2) { engineRecheck.startIfResigned() }
+    }
+
+    @Test
+    fun `settings that do not decide when the engine may run leave it alone`() = runTest {
+        val vm = viewModel()
+        vm.setThemeMode(com.fauxx.ui.theme.ThemeMode.DARK)
+        vm.setLoadImages(true)
+        vm.setPauseOnBatterySaver(false)
+        vm.setIntensity(IntensityLevel.HIGH)
+        advanceTimeBy(RECHECK_AFTER_MS * 2)
+        coVerify(exactly = 0) { engineRecheck.startIfResigned() }
+    }
 
     // --- #227 custom DNS ---
 

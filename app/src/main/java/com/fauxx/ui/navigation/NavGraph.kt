@@ -27,8 +27,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -100,15 +100,7 @@ fun FauxxNavGraph(showOnboarding: Boolean) {
                                 icon = { Icon(icon, contentDescription = stringResource(screen.labelRes)) },
                                 label = { BottomNavLabel(stringResource(screen.labelRes)) },
                                 selected = currentDest?.hierarchy?.any { it.route == screen.route } == true,
-                                onClick = {
-                                    navController.navigate(screen.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                }
+                                onClick = { navController.openTab(screen.route) }
                             )
                         }
                     }
@@ -169,6 +161,26 @@ fun FauxxNavGraph(showOnboarding: Boolean) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Open a bottom-bar tab: back to the Dashboard, saving the state of the tab being left, then the
+ * tab, restoring its state.
+ *
+ * Pops to the Dashboard by its route, not to the graph's start destination. On the first launch
+ * the start is Onboarding, which finishing it removes, so popping to it did nothing for the rest of
+ * that session: every tab tap added a screen for Back to walk through, and after a rotation or a
+ * language change the Dashboard tab opened another tab's screen. The Dashboard is always at the
+ * bottom of the back stack once onboarding is done.
+ */
+internal fun NavController.openTab(route: String) {
+    navigate(route) {
+        popUpTo(Screen.Dashboard.route) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
     }
 }
 

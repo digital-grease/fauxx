@@ -31,6 +31,8 @@ internal enum class NotificationPrompt {
  *   off for the app, or Android 12 and below): the notice, whose button opens the settings.
  *
  * @param askedBefore whether Fauxx has asked before; null until it is read.
+ * @param askingNow the system dialog from [NotificationPrompt.ASK] is up: nothing behind it, or
+ *   the notice showed its settings button before the user had answered (v0.10.0 end-to-end test).
  */
 internal fun notificationPrompt(
     engineEnabled: Boolean,
@@ -39,8 +41,9 @@ internal fun notificationPrompt(
     askedBefore: Boolean?,
     canAskAgain: Boolean,
     sdkInt: Int = Build.VERSION.SDK_INT,
+    askingNow: Boolean = false,
 ): NotificationPrompt {
-    if (!engineEnabled || notificationsEnabled || askedBefore == null) return NotificationPrompt.NONE
+    if (!engineEnabled || notificationsEnabled || askedBefore == null || askingNow) return NotificationPrompt.NONE
     val runtimePermission = sdkInt >= Build.VERSION_CODES.TIRAMISU
     if (runtimePermission && !permissionGranted) {
         if (!askedBefore) return NotificationPrompt.ASK

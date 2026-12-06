@@ -16,9 +16,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.Locale
@@ -84,12 +87,91 @@ class LocaleManager @Inject constructor(
         .map { prefs -> prefs[PreferenceKeys.LANGUAGE_OVERRIDE]?.let(SupportedLocale::fromTag) }
         .distinctUntilChanged()
 
+    /** Serialises the app's own changes of language with [syncWithSystem]. */
+    private val choiceLock = Mutex()
+
     init {
         // Keep AppLocale's mirror in step with DataStore, whatever changed it: the pickers, Clear
         // All Data, or an install that chose a language before the mirror existed.
         scope.launch {
             userOverrideFlow.collect { override -> mirror(override) }
         }
+        // A language chosen in the system's settings while Fauxx was not running.
+        scope.launch { syncWithSystem() }
+    }
+
+    /**
+     * Called on a configuration change, which is how a language chosen for Fauxx in the system's
+     * settings arrives while it runs.
+     */
+    fun onConfigurationChanged() {
+        scope.launch { syncWithSystem() }
+    }
+
+    /**
+     * Android 13+: take in a language chosen for Fauxx in the system's settings (Settings > Apps >
+     * Fauxx > Language, which the app's `localeConfig` offers). The system applies it to the
+     * screens by itself, but Fauxx's own choice stayed as it was: both pickers ticked the old
+     * language, the notification channels kept their old names, and the built-in searches and
+     * sites stayed in the old language.
+     *
+     * Only a change made outside the app is taken in: the system's value is compared with the one
+     * Fauxx last gave it or saw there. Otherwise Fauxx's own choice is given to the system when they
+     * differ, as after an upgrade to Android 13 from a version where the choice was Fauxx's alone.
+     */
+    suspend fun syncWithSystem() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        choiceLock.withLock {
+            val system = runCatching { systemChoice() }.getOrElse {
+                Timber.w(it, "Could not read the system's language for Fauxx")
+                return
+            }
+            val seen = seenPrefs()
+            val stored = dataStore.data.first()[PreferenceKeys.LANGUAGE_OVERRIDE]
+                ?.let(SupportedLocale::fromTag)
+            val lastSeen = if (seen.contains(KEY_SEEN)) seen.getString(KEY_SEEN, null).orEmpty() else null
+            val chosenInSystem = if (lastSeen != null) {
+                system?.tag.orEmpty() != lastSeen
+            } else {
+                // No record yet, the first run of this version. A language the system holds and
+                // Fauxx does not was chosen there; none at all is an upgrade to Android 13, where
+                // the choice was Fauxx's alone.
+                system != null && system != stored
+            }
+            if (chosenInSystem) {
+                if (system != stored) {
+                    Timber.i("Language chosen in the system's settings: ${system?.tag ?: "the phone's"}")
+                    dataStore.edit { prefs ->
+                        if (system == null) prefs.remove(PreferenceKeys.LANGUAGE_OVERRIDE)
+                        else prefs[PreferenceKeys.LANGUAGE_OVERRIDE] = system.tag
+                    }
+                    mirror(system)
+                }
+                recordSeen(system)
+            } else {
+                if (system != stored) applyToSystem(stored)
+                recordSeen(stored)
+            }
+        }
+    }
+
+    /**
+     * The language the system holds for Fauxx, as a [SupportedLocale]; null to follow the phone,
+     * also for a language Fauxx does not ship (only `adb` can set one).
+     */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun systemChoice(): SupportedLocale? {
+        val locales = context.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales
+        if (locales == null || locales.isEmpty) return null
+        val language = locales[0].language.lowercase()
+        return SupportedLocale.entries.firstOrNull { it.tag == language }
+    }
+
+    private fun seenPrefs() = context.getSharedPreferences(SEEN_PREFS, Context.MODE_PRIVATE)
+
+    /** What the system now holds for Fauxx, as far as Fauxx knows. Written before returning. */
+    private suspend fun recordSeen(locale: SupportedLocale?) = withContext(Dispatchers.IO) {
+        seenPrefs().edit().putString(KEY_SEEN, locale?.tag.orEmpty()).commit()
     }
 
     /**
@@ -101,7 +183,7 @@ class LocaleManager @Inject constructor(
      *  - **API 26-32**: there is no system per-app language. [AppLocale] applies it, and
      *    [com.fauxx.ui.MainActivity] recreates itself when the mirror changes.
      */
-    suspend fun setUserOverride(locale: SupportedLocale?) {
+    suspend fun setUserOverride(locale: SupportedLocale?) = choiceLock.withLock {
         dataStore.edit { prefs ->
             if (locale == null) {
                 prefs.remove(PreferenceKeys.LANGUAGE_OVERRIDE)
@@ -111,6 +193,9 @@ class LocaleManager @Inject constructor(
         }
         // Before the system recreates anything, so every new context reads the new choice.
         mirror(locale)
+        // Recorded first, so the configuration change this causes is not taken for a choice made
+        // in the system's settings.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) recordSeen(locale)
         applyToSystem(locale)
     }
 
@@ -145,3 +230,7 @@ class LocaleManager @Inject constructor(
     private fun resolveFromSystem(): SupportedLocale =
         SupportedLocale.fromLocale(Locale.getDefault())
 }
+
+/** Where [LocaleManager] keeps the language it last gave the system or saw there, Android 13+. */
+private const val SEEN_PREFS = "fauxx_system_locale"
+private const val KEY_SEEN = "seen"

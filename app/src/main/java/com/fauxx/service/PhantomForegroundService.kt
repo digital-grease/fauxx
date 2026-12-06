@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.datastore.preferences.core.edit
 import timber.log.Timber
 import com.fauxx.R
 import com.fauxx.locale.AppLocale
@@ -69,6 +70,17 @@ class PhantomForegroundService : Service() {
      */
     private var stateNotificationJob: Job? = null
 
+    /**
+     * Serialises posting the status notification with withdrawing it. The updaters post from IO
+     * threads, and cancelling their jobs does not stop a notify() already under way, so an update
+     * could land after the service had removed its notification and leave a "Paused" notification
+     * that cannot be cleared, with no service behind it.
+     */
+    private val notificationLock = Any()
+
+    /** Set once the notification is withdrawn; no update posts after it. Guarded by [notificationLock]. */
+    private var notificationWithdrawn = false
+
     override fun onCreate() {
         super.onCreate()
         NotificationChannels.ensure(this, ENGINE_CHANNEL_ID)
@@ -91,6 +103,7 @@ class PhantomForegroundService : Service() {
                 // type is not permitted in the current launch context. We catch that here so a
                 // denial never kills the process, and post the tap-to-resume notification so the
                 // user can recover (BootReceiver only covers boot/update; #156).
+                synchronized(notificationLock) { notificationWithdrawn = false }
                 try {
                     startForeground(
                         NOTIFICATION_ID,
@@ -143,21 +156,29 @@ class PhantomForegroundService : Service() {
                     return START_STICKY
                 } catch (e: Exception) {
                     Timber.e(e, "Engine failed to start, stopping service")
-                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    withdrawNotification()
                     stopSelf()
                 }
             }
             ACTION_STOP -> {
                 Timber.i("Stopping Phantom service")
+                // The notification's Stop is the user switching protection off, as the dashboard
+                // switch does: store it, or the dashboard keeps showing the engine on and the next
+                // app open or reconcile starts it again. The app's own stops have stored it already.
+                if (intent?.getBooleanExtra(EXTRA_SWITCH_OFF, false) == true) {
+                    cleanupScope.launch(NonCancellable) {
+                        runCatching { applicationContext.fauxxDataStore.edit { it[PreferenceKeys.ENABLED] = false } }
+                            .onFailure { Timber.e(it, "Failed to store the engine as off") }
+                    }
+                }
                 // The user is disabling the engine, so any pending resume is now stale.
                 runCatching { resumeScheduler.cancel() }
                     .onFailure { Timber.e(it, "Error cancelling resume on stop") }
-                stopNotificationUpdates()
                 // poisonEngine.stop() is non-blocking (module teardown runs async on the
                 // engine's own scope). Tearing down here on the main thread is safe.
                 runCatching { poisonEngine.stop() }
                     .onFailure { Timber.e(it, "Error stopping engine") }
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                withdrawNotification()
                 stopSelf()
             }
         }
@@ -196,6 +217,9 @@ class PhantomForegroundService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        // Android removes a foreground service's notification with it, but not an update posted
+        // after that by an updater still finishing.
+        withdrawNotification()
         // Remove the mock-location provider synchronously and unconditionally first: the engine's
         // module teardown below runs async on its own scope and can lose the race to process death,
         // which is exactly how the provider gets orphaned (finding #6).
@@ -241,13 +265,27 @@ class PhantomForegroundService : Service() {
         // diagnostic lines covering the resign are lost (#158).
         runCatching { encryptedFileTree.flush() }
             .onFailure { Timber.e(it, "Failed to flush logs on resign") }
-        stopNotificationUpdates()
-        try {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } catch (_: Exception) {
-            // stopForeground rarely throws; ignore so stopSelf still runs.
-        }
+        withdrawNotification()
         stopSelf()
+    }
+
+    /**
+     * Stop the updaters and remove the status notification for good. Under [notificationLock], so
+     * an update already posting finishes first and every later one sees [notificationWithdrawn].
+     * The explicit cancel removes an update that reached the notification service just before.
+     */
+    private fun withdrawNotification() {
+        synchronized(notificationLock) {
+            notificationWithdrawn = true
+            stopNotificationUpdates()
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } catch (_: Exception) {
+                // stopForeground rarely throws; ignore so the cancel and stopSelf still run.
+            }
+            runCatching { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID) }
+                .onFailure { Timber.w(it, "Failed to cancel the engine notification") }
+        }
     }
 
     private fun startNotificationUpdates() {
@@ -266,8 +304,18 @@ class PhantomForegroundService : Service() {
         // notification never lags the real state by up to a full 60s tick (#193). collect on a
         // StateFlow emits the current value first, then every change.
         stateNotificationJob = scope.launch {
-            poisonEngine.engineState.collect { updateNotification() }
+            poisonEngine.engineState.collect { onEngineState(it) }
         }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun onEngineState(state: EngineState) {
+        // Running again: a metered-Wi-Fi notice from this run or an earlier one is out of date.
+        if (state == EngineState.ACTIVE) {
+            runCatching { withdrawMeteredWifiNotice(this) }
+                .onFailure { Timber.w(it, "Failed to withdraw the metered-Wi-Fi notice") }
+        }
+        updateNotification()
     }
 
     private fun stopNotificationUpdates() {
@@ -277,10 +325,14 @@ class PhantomForegroundService : Service() {
         stateNotificationJob = null
     }
 
-    private fun updateNotification() {
-        val status = engineStatusText(text(), poisonEngine.engineState.value, poisonEngine.getTodayActionCount())
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(NOTIFICATION_ID, buildNotification(status))
+    @androidx.annotation.VisibleForTesting
+    internal fun updateNotification() {
+        synchronized(notificationLock) {
+            if (notificationWithdrawn) return
+            val status = engineStatusText(text(), poisonEngine.engineState.value, poisonEngine.getTodayActionCount())
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIFICATION_ID, buildNotification(status))
+        }
     }
 
     /**
@@ -298,7 +350,7 @@ class PhantomForegroundService : Service() {
         )
         val stopIntent = PendingIntent.getService(
             this, 1,
-            Intent(this, PhantomForegroundService::class.java).apply { action = ACTION_STOP },
+            switchOffIntent(this),
             PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -316,6 +368,9 @@ class PhantomForegroundService : Service() {
     companion object {
         const val ACTION_START = "com.fauxx.START"
         const val ACTION_STOP = "com.fauxx.STOP"
+
+        /** On [ACTION_STOP]: the user switched protection off (the notification's Stop), so store it. */
+        const val EXTRA_SWITCH_OFF = "com.fauxx.extra.SWITCH_OFF"
 
         /**
          * True while the service is foregrounded (set after a successful startForeground,
@@ -343,12 +398,16 @@ class PhantomForegroundService : Service() {
 
         fun stopIntent(context: Context) =
             Intent(context, PhantomForegroundService::class.java).apply { action = ACTION_STOP }
+
+        /** The notification's Stop: stops the engine and stores protection as switched off. */
+        internal fun switchOffIntent(context: Context): Intent =
+            stopIntent(context).putExtra(EXTRA_SWITCH_OFF, true)
     }
 }
 
 /** The engine notification's status line for [state], in the language of [text]. */
 internal fun engineStatusText(text: Context, state: EngineState, actionsToday: Int): String = when (state) {
-    EngineState.ACTIVE -> text.getString(R.string.notification_active, actionsToday)
+    EngineState.ACTIVE -> text.resources.getQuantityString(R.plurals.notification_active, actionsToday, actionsToday)
     EngineState.PAUSED_WIFI -> text.getString(R.string.notification_paused_wifi)
     EngineState.PAUSED_METERED_WIFI -> text.getString(R.string.notification_paused_metered_wifi)
     EngineState.PAUSED_NETWORK_BLOCKED -> text.getString(R.string.notification_paused_network_blocked)

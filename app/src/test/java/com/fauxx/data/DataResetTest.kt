@@ -124,6 +124,8 @@ class DataResetTest {
         verify { sealedChannel.resetIdentity() }
         coVerify { syncSettings.clear() }
         coVerify { jars.deleteJarsExcept(emptySet()) }
+        // Every persona's jar on a WebView without MULTI_PROFILE.
+        coVerify { jars.clearDefaultStorage() }
         verify { personaLayer.clear() }
         verify { targetingEngine.setLayer1Enabled(false) }
         verify { targetingEngine.setLayer2Enabled(false) }

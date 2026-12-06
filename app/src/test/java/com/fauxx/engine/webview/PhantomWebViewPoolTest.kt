@@ -9,8 +9,15 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.fauxx.data.db.LogMetadata
 import com.fauxx.data.crawllist.DomainBlocklist
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import io.mockk.Runs
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -600,5 +607,26 @@ class PhantomWebViewPoolTest {
             shadowOf(wv).webChromeClient is PhantomWebChromeClient
         )
         drive { pool.release(wv) }
+    }
+
+    @Test
+    fun `every pool WebView is muted where the WebView can mute`() {
+        // The second v0.10.0 end-to-end test saw pages hold audio output open for up to 30 s.
+        mockkStatic(WebViewFeature::class, WebViewCompat::class)
+        try {
+            every { WebViewFeature.isFeatureSupported(any()) } returns false
+            every { WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO) } returns true
+            every { WebViewCompat.setAudioMuted(any(), any()) } just Runs
+            drive { pool.initialize() }
+            val first = drive { pool.acquire() }
+            val second = drive { pool.acquire() }
+            verify { WebViewCompat.setAudioMuted(first, true) }
+            verify { WebViewCompat.setAudioMuted(second, true) }
+            verify(exactly = 0) { WebViewCompat.setAudioMuted(any(), false) }
+            drive { pool.release(first) }
+            drive { pool.release(second) }
+        } finally {
+            unmockkStatic(WebViewFeature::class, WebViewCompat::class)
+        }
     }
 }

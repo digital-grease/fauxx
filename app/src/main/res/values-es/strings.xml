@@ -10,7 +10,11 @@
     <string name="notification_channel_name">Protección de privacidad</string>
     <string name="notification_channel_desc">Notificaciones sobre la diversificación de navegación en segundo plano de Fauxx</string>
     <string name="notification_title">Fauxx</string>
-    <string name="notification_active">Generando actividad de navegación variada — %d acciones hoy</string>
+    <plurals name="notification_active">
+        <item quantity="one">Generando actividad de navegación variada — %d acción hoy</item>
+        <item quantity="many">Generando actividad de navegación variada — %d acciones hoy</item>
+        <item quantity="other">Generando actividad de navegación variada — %d acciones hoy</item>
+    </plurals>
     <string name="notification_paused_battery">En pausa — batería baja</string>
     <string name="notification_paused_rate_limit">En pausa — límite por hora alcanzado</string>
     <string name="notification_stopped">Detenido</string>
@@ -180,6 +184,21 @@
     <string name="log_detail_category">Categoría</string>
     <string name="log_detail_detail">Detalle</string>
     <string name="log_location_route">%1$s cerca de %2$s</string>
+    <string name="log_detail_persona_device">Dispositivo de la persona: %1$s</string>
+    <string name="log_detail_fingerprint_held">Identidad del dispositivo sin cambios (no hay persona activa)</string>
+    <string name="log_detail_no_eligible_url">Ninguna URL disponible</string>
+    <string name="log_detail_no_eligible_domain">Ningún dominio disponible</string>
+    <string name="log_detail_search_blocked">Búsqueda bloqueada por el filtro de seguridad</string>
+    <string name="log_detail_search_backing_off">Búsqueda omitida: todos los buscadores activados esperan tras una comprobación anti-bots</string>
+    <string name="log_detail_location_no_room">Omitido: no hay espacio para una ruta lejos de lugares sensibles</string>
+    <string name="log_detail_location_strayed">Omitido: la ruta pasaba demasiado cerca de un lugar sensible</string>
+    <string name="log_detail_location_anchors_failed">Omitido: no se pudo cargar la lista de lugares lejos de sitios sensibles</string>
+    <string name="log_detail_location_no_city">Omitido: ninguna ciudad de la región de la persona tiene un lugar lejos de sitios sensibles</string>
+    <string name="log_detail_location_not_started">Omitido: el módulo de ubicación aún no se ha iniciado</string>
+    <string name="log_detail_location_provider_off">Omitido: el proveedor de ubicación simulada no está activado</string>
+    <string name="log_detail_location_not_selected">Omitido: Fauxx no es la app de ubicación simulada en Opciones para desarrolladores</string>
+    <string name="log_detail_location_refused">Omitido: Android rechazó el proveedor de ubicación simulada. Reinicia Fauxx</string>
+    <string name="log_detail_location_register_failed">Omitido: no se pudo registrar el proveedor de ubicación simulada (consulta los registros de la app)</string>
     <string name="log_location_mode_walking">A pie</string>
     <string name="log_location_mode_driving">En coche</string>
     <string name="log_location_mode_stationary">Sin moverse</string>
@@ -343,7 +362,7 @@
     <string name="settings_charging_intensity_description">Se usa mientras el teléfono está enchufado con una Wi-Fi sin límite de datos. Los datos móviles y las Wi-Fi con límite de datos mantienen su propio ajuste, y las horas activas, el Ahorro de batería y los límites de batería siguen aplicándose.</string>
     <string name="settings_charging_intensity_not_higher">No es mayor que tu intensidad con Wi-Fi, así que cargar no cambia nada.</string>
     <string name="settings_resume_on_boot_title">Reanudar tras reiniciar</string>
-    <string name="settings_resume_on_boot_description">Tras reiniciar el dispositivo, mostrar una notificación para reanudar la protección. Android impide que las apps se inicien solas en segundo plano, así que es necesario un toque.</string>
+    <string name="settings_resume_on_boot_description">Tras reiniciar, reanudar la protección. Durante tus horas activas, una notificación pide un toque, porque Android no deja que las apps se inicien solas en segundo plano. Fuera de ellas, la protección se reanuda sola al empezar tus horas activas, o pide un toque entonces si Fauxx no puede poner alarmas.</string>
     <string name="settings_load_images_title">Cargar imágenes en páginas sintéticas</string>
     <string name="settings_load_images_description">Activado: las páginas cargan imágenes como un navegador real, así que los píxeles de seguimiento se activan y cada visita parece normal para el sitio. Desactivado: se omiten las imágenes, lo que ahorra muchos datos porque las imágenes son la mayor parte del tamaño de una página, pero un navegador que nunca carga imágenes es poco habitual, y los rastreadores basados en píxeles nunca registran la visita.</string>
     <string name="settings_page_rendering_title">Dibujar las páginas como si estuvieran en pantalla</string>
@@ -440,7 +459,7 @@
     <string name="sync_push_button">Enviar persona actual a los dispositivos emparejados</string>
     <!-- #213 -->
     <string name="sync_onboarding_title">Cómo funciona la sincronización LAN</string>
-    <string name="sync_onboarding_steps">1. Activa \"Habilitar sincronización LAN\" en AMBOS dispositivos.\n2. En cada dispositivo, escanea (o pega) el QR del OTRO dispositivo: el emparejamiento debe hacerse en ambos sentidos.\n3. Mantén ambos dispositivos en la misma red Wi-Fi.\n4. Toca \"Enviar persona actual\".</string>
+    <string name="sync_onboarding_steps">1. Activa \"%1$s\" en AMBOS dispositivos.\n2. En cada dispositivo, escanea (o pega) el QR del OTRO dispositivo: el emparejamiento debe hacerse en ambos sentidos.\n3. Mantén ambos dispositivos en la misma red Wi-Fi.\n4. Toca \"%2$s\".</string>
     <string name="sync_onboarding_blockers">Si los dispositivos no aparecen: una app de VPN o proxy, o una red Wi-Fi de invitados o con \"aislamiento de clientes\", puede bloquear la detección. Usa una red sin proxy o configura una IP manual abajo.</string>
     <string name="sync_push_disabled_hint">Habilita la sincronización LAN arriba para enviar a tus dispositivos emparejados.</string>
     <string name="sync_status_push_requires_enabled">Primero habilita la sincronización LAN y luego envía.</string>
@@ -475,9 +494,12 @@
     <string name="sync_status_push_result">Enviado a %1$d de %2$d par(es). La entrega no se confirma: compruébalo en el otro dispositivo.</string>
     <string name="sync_status_push_result_failures">Enviado a %1$d de %2$d par(es); sin ruta a %3$s. La entrega no se confirma: compruébalo en el otro dispositivo.</string>
     <string name="sync_status_imported">Persona señuelo importada %1$s (%2$s)</string>
+    <string name="sync_status_not_used_expired">Persona señuelo %1$s recibida (%2$s), no usada: ya había caducado.</string>
+    <string name="sync_status_not_used_clock">Persona señuelo %1$s recibida (%2$s), no usada: duraría más de lo que puede durar una persona. Comprueba la fecha y la hora de los dos dispositivos.</string>
     <string name="settings_version_info">Fauxx v%1$s (compilación %2$d)</string>
+    <string name="about_version">v%1$s (compilación %2$d)</string>
     <string name="settings_clear_dialog_title">¿Borrar todos los datos?</string>
-    <string name="settings_clear_dialog_body">Esto eliminará permanentemente:\n• Todos los registros de acciones\n• Tu perfil demográfico y los perfiles publicitarios importados\n• Tus propias búsquedas y sitios\n• El historial de personas sintéticas y las personas recibidas de dispositivos emparejados\n• Tus dispositivos emparejados y la clave de sincronización de este dispositivo (tendrás que volver a emparejarlos)\n\nTodos los ajustes se restablecerán a sus valores por defecto, y el motor y la sincronización LAN se detendrán. Cuando lo reinicies, sus señuelos se basarán solo en una persona sintética, sin datos sobre ti.\n\nEsto no se puede deshacer.</string>
+    <string name="settings_clear_dialog_body">Esto eliminará permanentemente:\n• Todos los registros de acciones\n• Tu perfil demográfico y los perfiles publicitarios importados\n• Tus propias búsquedas y sitios\n• El historial de personas sintéticas y las personas recibidas de dispositivos emparejados\n• Tus dispositivos emparejados y la clave de sincronización de este dispositivo (tendrás que volver a emparejarlos)\n\nTodos los ajustes salvo el idioma de la app se restablecerán a sus valores por defecto, y el motor y la sincronización LAN se detendrán. Cuando lo reinicies, sus señuelos se basarán solo en una persona sintética, sin datos sobre ti.\n\nEsto no se puede deshacer.</string>
     <string name="settings_clear_dialog_confirm">Borrar todo</string>
 
     <!-- Targeting screen — LLM-DRAFTED 2026-05-16, PENDING NATIVE-SPEAKER REVIEW -->
@@ -578,7 +600,7 @@
     <string name="dashboard_action_use_mobile_data">Usar datos móviles</string>
     <string name="dashboard_category_distribution_title">DISTRIBUCIÓN DE CATEGORÍAS</string>
     <string name="dashboard_category_distribution_help">Muestra cómo se distribuye tu ruido sintético entre categorías temáticas. Una distribución más amplia significa que los rastreadores ven un perfil más confuso. Las categorías se ponderan en función del motor de segmentación para maximizar la distancia respecto a tus intereses reales.</string>
-    <string name="dashboard_category_other">otros</string>
+    <string name="dashboard_category_other">Otros</string>
     <string name="dashboard_chart_legend_entry">%1$s %2$d%%</string>
     <string name="dashboard_active_persona_title">PERSONA ACTIVA</string>
     <string name="dashboard_active_persona_help">Una identidad sintética que el motor adopta durante uno a tres meses. La actividad se pondera hacia los intereses de esta persona para crear un ruido temporalmente coherente, lo que dificulta que los rastreadores filtren la señal falsa. Las personas sintéticas rotan automáticamente.</string>

@@ -120,4 +120,17 @@ class PersonaRotationAdoptTest {
         assertNull("a dead identity must not become active", layer.currentPersona.first())
         assertTrue("nothing persisted for an expired adopt", dao.rows.isEmpty())
     }
+
+    @Test
+    fun `a push after an adoption sends the adopted persona, not the newest local one`() = runTest {
+        // Second v0.10.0 end-to-end test: one phone made Kevin with Rotate Now, adopted James from
+        // the other (made earlier), then pushed. It sent Kevin, the newest by createdAt, and the
+        // two phones swapped personas instead of converging.
+        val dao = FakeHistoryDao()
+        val layer = PersonaRotationLayer(generator, dao)
+        dao.insert(historyEntry(persona("Kevin", createdAtOffsetMs = 0, activeUntilOffsetMs = 30 * oneDay)))
+        layer.adoptSyncedPersonaInternal(persona("James", createdAtOffsetMs = -oneDay, activeUntilOffsetMs = 30 * oneDay))
+
+        assertEquals("James", com.fauxx.ui.sync.activeLocalPersona(dao, gson)?.name)
+    }
 }
