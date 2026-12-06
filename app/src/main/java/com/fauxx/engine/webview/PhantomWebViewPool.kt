@@ -812,6 +812,7 @@ class PhantomWebViewPool @Inject constructor(
         captureWebViewDefaults(webView)
         blankRequestedWith(webView)
         disableMediaIntegrity(webView)
+        muteAudio(webView)
         val documentStartInjected = registerDocumentStartScript(webView)
 
         layoutAsViewport(webView)
@@ -967,6 +968,21 @@ class PhantomWebViewPool @Inject constructor(
                 ).build(),
             )
         }.onFailure { Timber.w(it, "Could not turn off the WebView Media Integrity API") }
+    }
+
+    /**
+     * Mute the WebView, as Chrome mutes a tab: pages play on without sound and are not told. The
+     * second v0.10.0 end-to-end test saw pages hold audio output open for up to 30 s (muted
+     * autoplay videos, by the sites). `mediaPlaybackRequiresUserGesture` stops unmuted autoplay,
+     * not every sound a page can make, and a decoy page must never be heard. A WebView without the
+     * feature keeps the gesture rule alone. Gated by [isSupported] (see [captureWebViewDefaults]
+     * on the suppression).
+     */
+    @SuppressLint("RequiresFeature")
+    private fun muteAudio(webView: WebView) {
+        if (!isSupported(WebViewFeature.MUTE_AUDIO)) return
+        runCatching { WebViewCompat.setAudioMuted(webView, true) }
+            .onFailure { Timber.w(it, "Could not mute the WebView") }
     }
 
     /**

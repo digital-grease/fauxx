@@ -70,7 +70,8 @@ object SerpLinkSelector {
 
     /**
      * Pick up to [max] result links: http(s) only, parseable host, no engine/ad-infra
-     * host families, no app store, one link per host, [isAllowed] host allow-list, [isBlocked] URL
+     * host families, no app store, no file ([SameSiteLinks.isFile]: the second v0.10.0 end-to-end
+     * test clicked a PDF result), one link per host, [isAllowed] host allow-list, [isBlocked] URL
      * denylist, position-biased toward earlier (higher-ranked) results.
      */
     fun select(
@@ -89,6 +90,8 @@ object SerpLinkSelector {
             }
             .filterNot { (_, host) -> host.split('.').any { it in ENGINE_HOST_FAMILIES } }
             .filterNot { (_, host) -> isAppStore(host) }
+            // Before one-per-host, so a host's PDF does not take the place of its page.
+            .filterNot { (href, _) -> SameSiteLinks.isFile(href) }
             .distinctBy { (_, host) -> host }
             .filter { (_, host) -> isAllowed(host) }
             .map { (href, _) -> href }

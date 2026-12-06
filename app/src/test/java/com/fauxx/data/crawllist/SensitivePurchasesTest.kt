@@ -154,6 +154,34 @@ class SensitivePurchasesTest {
     }
 
     @Test
+    fun `building credit and carrying a card balance are caught`() {
+        // The second v0.10.0 end-to-end run browsed on from creditkarma to /credit-builder and to its
+        // balance-transfer cards: a thin or poor credit file, and card debt.
+        assertCaught(
+            listOf(
+                "Credit Builder", "Balance transfer cards", "Balance Transfers",
+                "Tarjetas con transferencia de saldo", "Cartes avec transfert de solde",
+            ),
+            listOf(
+                "https://www.creditkarma.com/credit-builder",
+                "https://www.creditkarma.com/credit-cards/balance-transfer",
+                "https://www.bankrate.com/credit-cards/balance-transfer/",
+                "https://example.com/tarjetas/transferencia-de-saldo",
+                "https://example.fr/cartes/transfert-de-solde",
+            ),
+        )
+        // The rest of what the run reached there passes, as business cards and credit scores do.
+        assertPasses(
+            listOf("Cash back cards", "Free credit report", "Savings"),
+            listOf(
+                "https://www.creditkarma.com/credit-cards/cash-back-cards",
+                "https://www.creditkarma.com/free-credit-report",
+                "https://www.creditkarma.com/savings",
+            ),
+        )
+    }
+
+    @Test
     fun `ё and й lose their marks on both sides, so every spelling of a loan matches`() {
         // NFD splits ё into е and a diaeresis and й into и and a breve; both marks are dropped.
         for (spelling in listOf("заём", "заем", "ЗАЁМ", "займ", "займа", "заёмщик", "микрозаём", "микрозаем", "микрозайм")) {

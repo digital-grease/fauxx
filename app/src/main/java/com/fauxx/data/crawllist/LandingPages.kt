@@ -140,6 +140,10 @@ object SensitivePurchases {
         // Credit standing: cards "for fair credit" signal it as "bad credit" does (v0.10.0 e2e:
         // creditkarma's /credit-cards/fair-credit was reached).
         "fair-credit", "poor-credit", "limited-credit", "no-credit",
+        // The second v0.10.0 e2e run reached creditkarma's /credit-builder, which is for no or poor
+        // credit, and its balance-transfer cards, which are for carrying a card balance: debt.
+        "credit-builder", "credit-builders", "balance-transfer", "balance-transfers",
+        "transferencia-de-saldo", "transferencias-de-saldo", "transfert-de-solde", "transferts-de-solde",
         "bailbonds", "attorney", "attorneys", "lawyer", "lawyers", "lgbt", "lgbtq", "lgbtqia", "pride", "gay",
         "lesbian", "transgender", "queer", "halal", "kosher", "shooting",
         "stroller", "strollers", "crib", "cribs", "bassinet", "bassinets", "breastfeeding", "breast-pump",
