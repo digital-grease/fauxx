@@ -5,8 +5,6 @@ import android.net.Uri
 import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.fauxx.R
-import com.fauxx.locale.AppLocale
 import com.fauxx.data.querybank.CategoryPool
 import com.fauxx.data.querybank.MarkovQueryGenerator
 import com.fauxx.di.PreferenceKeys
@@ -45,7 +43,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 
@@ -60,7 +57,12 @@ data class TargetingUiState(
     val profession: Profession? = null,
     val region: Region? = null,
     val interests: Set<CategoryPool> = emptySet(),
-    val lastImportedDate: String = "Never",
+    /**
+     * When Layer 2 data was last imported, or null for never. Formatted by the screen, in the
+     * language it is drawn in: a formatted date or "Never" kept the language it was made in after
+     * a language change, as the view model outlives the recreation.
+     */
+    val lastImportedAt: Long? = null,
     val currentPersonaName: String? = null,
     val weights: Map<CategoryPool, Float> = emptyMap(),
     /** Whether the layers boosted or suppressed each category, for the chart's colours (see [weightShaping]). */
@@ -89,13 +91,6 @@ private const val IMPORT_RESULT_DISPLAY_MS = 4_000L
 internal fun importResultClearsItself(result: ImportResult): Boolean = result is ImportResult.Success
 private const val NINETY_DAYS_MS = 90L * 24 * 60 * 60 * 1000
 private const val THIRTY_DAYS_MS = 30L * 24 * 60 * 60 * 1000
-
-// DateFormat is reconstructed per call so it picks up the current locale every time:
-// `SimpleDateFormat("...", Locale.US)` previously rendered "May 22, 2026" under any locale,
-// breaking the translated UI. `DateFormat.getDateInstance(MEDIUM, <the app's locale>)` emits
-// the locale-conventional medium-length date (22 may 2026 in ES, 22 мая 2026 in RU). The app's
-// locale is AppLocale's, not Locale.getDefault(): below Android 13 a language chosen in the app
-// is applied by Fauxx, to resources only.
 
 /** How the targeting layers moved a category, as the Targeting screen's chart colours it. */
 enum class WeightShaping { SUPPRESSED, NEUTRAL, BOOSTED }
@@ -180,9 +175,7 @@ class TargetingViewModel @Inject constructor(
             profession = profile?.profession,
             region = profile?.region,
             interests = profile?.getInterests().orEmpty(),
-            lastImportedDate = lastImportedAt?.takeIf { it > 0 }?.let {
-                java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, AppLocale.localizedContext(context).resources.configuration.locales[0]).format(Date(it))
-            } ?: AppLocale.localizedContext(context).getString(R.string.targeting_import_never_label),
+            lastImportedAt = lastImportedAt?.takeIf { it > 0 },
             currentPersonaName = persona?.name,
             weights = weights,
             shaping = weightShaping(weights, baselineWeights),

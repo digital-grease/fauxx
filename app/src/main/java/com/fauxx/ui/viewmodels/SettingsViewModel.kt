@@ -335,6 +335,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
+     * Whether Clear All Data would close and reopen Fauxx to finish: on a WebView without
+     * MULTI_PROFILE once WebView has loaded, as its service workers can only be deleted before it
+     * loads ([DataReset.WebViewData]).
+     */
+    fun clearAllRestarts(): Boolean = dataReset.restartNeeded()
+
+    /**
      * Returns scrubbed debug log content suitable for sharing.
      * Flushes pending log lines first, then reads and scrubs all stored logs.
      */

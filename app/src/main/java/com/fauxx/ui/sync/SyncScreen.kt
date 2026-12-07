@@ -194,10 +194,10 @@ fun SyncScreen(
         }
 
         state.statusMessage?.let { msg ->
-            item { Text(msg, style = MaterialTheme.typography.bodySmall) }
+            item { Text(msg.asString(), style = MaterialTheme.typography.bodySmall) }
         }
         state.lastImport?.let { msg ->
-            item { Text(msg, style = MaterialTheme.typography.bodySmall) }
+            item { Text(msg.asString(), style = MaterialTheme.typography.bodySmall) }
         }
 
         item { HorizontalDivider() }

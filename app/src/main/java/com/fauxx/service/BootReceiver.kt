@@ -73,6 +73,7 @@ class BootReceiver : BroadcastReceiver() {
         val start = prefs[PreferenceKeys.ALLOWED_HOURS_START] ?: defaults.allowedHoursStart
         val end = prefs[PreferenceKeys.ALLOWED_HOURS_END] ?: defaults.allowedHoursEnd
         val action = bootAction(
+            engineRunning = PhantomForegroundService.isRunning,
             wasEnabled = prefs[PreferenceKeys.ENABLED] ?: false,
             resumeOnBoot = prefs[PreferenceKeys.RESUME_ON_BOOT] ?: true,
             nowMs = nowMs,
@@ -80,7 +81,7 @@ class BootReceiver : BroadcastReceiver() {
             end = end,
         )
         when (action) {
-            BootAction.NOTHING -> Timber.i("Engine disabled or resume-on-boot off; no action")
+            BootAction.NOTHING -> Timber.i("Engine running, disabled, or resume-on-boot off; no action")
             BootAction.NOTIFY -> {
                 Timber.i("Engine was enabled pre-reboot; posting resume notification")
                 postResumeNotification(context)
@@ -104,9 +105,20 @@ class BootReceiver : BroadcastReceiver() {
 /** What [BootReceiver] does after a reboot or an update. */
 internal enum class BootAction { NOTHING, NOTIFY, ARM_RESUME }
 
-/** [BootReceiver]'s decision, pure so it can be tested at any hour. */
-internal fun bootAction(wasEnabled: Boolean, resumeOnBoot: Boolean, nowMs: Long, start: Int, end: Int): BootAction {
-    if (!wasEnabled || !resumeOnBoot) return BootAction.NOTHING
+/**
+ * [BootReceiver]'s decision, pure so it can be tested at any hour. Nothing for an engine that
+ * already runs: on Android 15+ a force-stopped app gets BOOT_COMPLETED when it is next launched,
+ * while that launch is starting the engine.
+ */
+internal fun bootAction(
+    wasEnabled: Boolean,
+    resumeOnBoot: Boolean,
+    nowMs: Long,
+    start: Int,
+    end: Int,
+    engineRunning: Boolean = false,
+): BootAction {
+    if (engineRunning || !wasEnabled || !resumeOnBoot) return BootAction.NOTHING
     val hour = Calendar.getInstance().apply { timeInMillis = nowMs }.get(Calendar.HOUR_OF_DAY)
     return if (AllowedHours.isWithin(hour, start, end)) BootAction.NOTIFY else BootAction.ARM_RESUME
 }

@@ -110,6 +110,7 @@ class PhantomForegroundService : Service() {
                         buildNotification(text().getString(R.string.notification_initializing))
                     )
                     isRunning = true
+                    withdrawResumeNotification(this)
                 } catch (e: IllegalStateException) {
                     Timber.e(e, "startForeground denied (${e.javaClass.simpleName}); posting resume notification and stopping")
                     runCatching { postResumeNotification(this) }
@@ -310,10 +311,12 @@ class PhantomForegroundService : Service() {
 
     @androidx.annotation.VisibleForTesting
     internal fun onEngineState(state: EngineState) {
-        // Running again: a metered-Wi-Fi notice from this run or an earlier one is out of date.
+        // Running again: a metered-Wi-Fi notice from this run or an earlier one is out of date, and
+        // so is a tap-to-resume notice posted while the engine was starting.
         if (state == EngineState.ACTIVE) {
             runCatching { withdrawMeteredWifiNotice(this) }
                 .onFailure { Timber.w(it, "Failed to withdraw the metered-Wi-Fi notice") }
+            withdrawResumeNotification(this)
         }
         updateNotification()
     }

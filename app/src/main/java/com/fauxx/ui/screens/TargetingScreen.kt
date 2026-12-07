@@ -38,6 +38,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -126,7 +127,7 @@ fun TargetingScreen(
             description = stringResource(R.string.targeting_layer2_description),
             enabled = uiState.layer2Enabled,
             onToggle = { viewModel.setLayer2Enabled(it) },
-            statusText = stringResource(R.string.targeting_layer2_last_imported, uiState.lastImportedDate)
+            statusText = stringResource(R.string.targeting_layer2_last_imported, lastImportedLabel(uiState.lastImportedAt))
         )
 
         if (uiState.layer2Enabled) {
@@ -813,4 +814,17 @@ private fun ImportReminderBanner(onSnooze: () -> Unit, onMute: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * When Layer 2 data was last imported, in the language the screen is drawn in: the medium date of
+ * its locale ("22 may 2026" in Spanish, "22 мая 2026 г." in Russian), or "Never". Below Android 13
+ * the activity's configuration carries the language chosen in the app (AppLocale wraps it), which
+ * `Locale.getDefault()` does not.
+ */
+@Composable
+internal fun lastImportedLabel(at: Long?): String {
+    if (at == null) return stringResource(R.string.targeting_import_never_label)
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(at, locale) { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, locale).format(java.util.Date(at)) }
 }

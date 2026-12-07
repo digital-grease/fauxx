@@ -11,6 +11,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.fauxx.engine.modules.MockLocationProviderCleaner
+import com.fauxx.engine.webview.ServiceWorkerWipe
 import com.fauxx.locale.AppLocale
 import com.fauxx.locale.LocaleManager
 import com.fauxx.service.EngineReconcileWorker
@@ -115,6 +116,16 @@ class FauxxApp : Application(), Configuration.Provider {
             Timber.plant(encryptedFileTree)
         } catch (e: Exception) {
             Log.e("FauxxApp", "Failed to initialize encrypted file logging", e)
+        }
+
+        // Clear All Data on a WebView without MULTI_PROFILE leaves the service workers to delete
+        // here, before WebView loads (nothing above loads it), and restarts Fauxx to get here
+        // (DataReset.WebViewData).
+        try {
+            val deleted = ServiceWorkerWipe.runIfRequested(this)
+            if (deleted > 0) Timber.i("Deleted WebView's service workers ($deleted) after Clear All Data")
+        } catch (e: Exception) {
+            Timber.e(e, "Could not delete WebView's service workers")
         }
 
         // NOTE: the boot-hang guard counter is incremented in MainActivity.onCreate, not

@@ -13,8 +13,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -24,7 +26,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -56,22 +57,32 @@ class LocaleManager @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
-     * Reactive stream of the currently-resolved [SupportedLocale]. Emits whenever the
-     * persisted user override changes. Re-evaluates the system-locale fallback on every
-     * emission, so a user who changes phone language and then toggles any setting will
-     * see the new system locale picked up.
-     *
-     * For real-time response to system locale changes while the app is foregrounded,
-     * the hosting `Activity` is recreated by Android on configuration change; the new
-     * `LocaleManager` lookups will see the updated system locale.
+     * The phone's own language as Fauxx supports it, for "System default". Read again on every
+     * configuration change and after every choice made in the app, so [currentLocaleFlow] follows
+     * the phone without waiting for a setting to change.
      */
-    val currentLocaleFlow: StateFlow<SupportedLocale> = dataStore.data
-        .map { prefs -> resolve(prefs[PreferenceKeys.LANGUAGE_OVERRIDE]) }
+    private val phoneLocale = MutableStateFlow(resolveFromSystem())
+
+    /**
+     * Reactive stream of the currently-resolved [SupportedLocale]: the user's override, or with
+     * none the phone's language ([phoneLocale]). Emits when either changes.
+     *
+     * It used to re-read the phone's language only when the stored override changed, and from
+     * `Locale.getDefault()`, which from Android 13 is Fauxx's own language while one is chosen.
+     * Choosing "System default" removed the override before the system had applied the change, so
+     * the old language was read back and kept: the screens turned to the phone's language while
+     * the built-in searches, sites and Accept-Language stayed in the old one until some setting
+     * was next changed (the v0.10.0 rc4 re-check, Russian to System default on Android 16).
+     */
+    val currentLocaleFlow: StateFlow<SupportedLocale> = combine(
+        dataStore.data.map { prefs -> prefs[PreferenceKeys.LANGUAGE_OVERRIDE] },
+        phoneLocale,
+    ) { override, phone -> if (override.isNullOrBlank()) phone else SupportedLocale.fromTag(override) }
         .distinctUntilChanged()
         .stateIn(
             scope = scope,
             started = SharingStarted.Eagerly,
-            initialValue = resolveFromSystem()
+            initialValue = phoneLocale.value
         )
 
     /** Snapshot of [currentLocaleFlow]. Safe to call from non-coroutine contexts. */
@@ -105,6 +116,8 @@ class LocaleManager @Inject constructor(
      * settings arrives while it runs.
      */
     fun onConfigurationChanged() {
+        // The phone's language may have changed (Settings > System > Languages).
+        phoneLocale.value = resolveFromSystem()
         scope.launch { syncWithSystem() }
     }
 
@@ -197,6 +210,7 @@ class LocaleManager @Inject constructor(
         // in the system's settings.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) recordSeen(locale)
         applyToSystem(locale)
+        phoneLocale.value = resolveFromSystem()
     }
 
     /**
@@ -223,12 +237,38 @@ class LocaleManager @Inject constructor(
         }
     }
 
-    private fun resolve(overrideTag: String?): SupportedLocale =
-        if (overrideTag.isNullOrBlank()) resolveFromSystem()
-        else SupportedLocale.fromTag(overrideTag)
+    /** The phone's language as Fauxx supports it. */
+    private fun resolveFromSystem(): SupportedLocale = firstSupported(phoneLocales())
 
-    private fun resolveFromSystem(): SupportedLocale =
-        SupportedLocale.fromLocale(Locale.getDefault())
+    /**
+     * The phone's languages, without Fauxx's own choice. From Android 13 the system applies the
+     * app's language to the whole process, so `Locale.getDefault()` is Fauxx's language, not the
+     * phone's; the system tells the two apart. Before Android 13 Fauxx applies its choice to its
+     * own contexts only ([AppLocale]), and the process's default is the phone's.
+     */
+    private fun phoneLocales(): LocaleList {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { context.getSystemService(android.app.LocaleManager::class.java)?.systemLocales }
+                .onFailure { Timber.w(it, "Could not read the phone's languages") }
+                .getOrNull()
+                ?.takeUnless { it.isEmpty }
+                ?.let { return it }
+        }
+        return LocaleList.getDefault()
+    }
+}
+
+/**
+ * The first of [locales] that Fauxx ships, as Android picks the screens' language from the phone's
+ * list: with German then Spanish, the screens are Spanish, so the searches and sites are too.
+ * [SupportedLocale.EN] when none is.
+ */
+internal fun firstSupported(locales: LocaleList): SupportedLocale {
+    for (i in 0 until locales.size()) {
+        val language = locales[i].language.lowercase()
+        SupportedLocale.entries.firstOrNull { it.tag == language }?.let { return it }
+    }
+    return SupportedLocale.EN
 }
 
 /** Where [LocaleManager] keeps the language it last gave the system or saw there, Android 13+. */
