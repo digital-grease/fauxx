@@ -1,0 +1,13 @@
+• Noise more like a person's (#322): sessions with breaks, a daily and weekly rhythm, and for each persona a usual search engine and favourite sites, weighted by real-world popularity. DNS noise now looks like page loads.
+• Fauxx reads on within a site, and views shops' category and product pages, never for sensitive purchases and never a cart or checkout.
+• New setting "Draw pages as if on screen", on by default, so sites cannot tell nobody is looking. It uses more battery; "Search only" or "Off" saves it.
+• The pages Fauxx visits make no sound, where the phone's WebView can mute them.
+• Each persona's own device identity now works in the released app; since v0.6.0 every persona fell back to the same default phone.
+• Spoofed locations keep away from sensitive places.
+• Dead links removed from the site lists (#390).
+• The LAN sync switch is no longer hidden under the header's icons; LAN sync remembers that it was on and the other device's address, and pushes the persona in use rather than the newest one.
+• The language chosen in Fauxx now works on Android 8 to 12, notifications follow it, and a language set for Fauxx in Android's settings is taken in.
+• Protection resumes by itself when the active hours begin: Android 12 needed a tap every morning, and a reboot outside the active hours asked for one at once.
+• Clear All Data stops protection and clears the browser's cookies and stored site data on every phone (with an older WebView, Fauxx closes and reopens to finish); Stop in the notification keeps protection off; Save to device no longer crashes the app and works on Android 8 and 9.
+• After an upgrade, Fauxx asks to show notifications if it never could; it needs them to ask you to resume protection.
+• Layout fixes for small screens and large text, and translation fixes.

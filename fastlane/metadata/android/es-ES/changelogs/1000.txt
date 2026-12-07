@@ -1,0 +1,13 @@
+• Un ruido más parecido al de una persona (#322): sesiones con pausas, un ritmo diario y semanal, y para cada persona un buscador habitual y sitios favoritos, ponderados por su popularidad real. El ruido DNS ahora se parece a la carga de páginas.
+• Fauxx sigue leyendo dentro de un sitio y visita páginas de categorías y productos de tiendas, nunca de compras sensibles y nunca un carrito ni un pago.
+• Nuevo ajuste «Dibujar las páginas como si estuvieran en pantalla», activado por defecto, para que los sitios no sepan que nadie mira. Gasta más batería; «Solo búsquedas» o «Desactivado» la ahorran.
+• Las páginas que visita Fauxx no suenan, donde el WebView del teléfono puede silenciarlas.
+• La identidad de dispositivo propia de cada persona ya funciona en la app publicada; desde la v0.6.0 todas usaban el mismo teléfono por defecto.
+• Las ubicaciones simuladas se alejan de los lugares sensibles.
+• Se quitaron enlaces caídos de las listas de sitios (#390).
+• El interruptor de la sincronización LAN ya no queda oculto bajo los iconos de la cabecera; la sincronización LAN recuerda que estaba activada y la dirección del otro dispositivo, y envía la persona en uso, no la más reciente.
+• El idioma elegido en Fauxx ya funciona en Android 8 a 12, las notificaciones lo siguen, y Fauxx adopta el idioma que se le asigne en los ajustes de Android.
+• La protección se reanuda sola cuando empiezan las horas activas: en Android 12 había que tocar cada mañana, y un reinicio fuera de las horas activas lo pedía al momento.
+• «Borrar todos los datos» detiene la protección y borra las cookies y los datos guardados de los sitios en todos los teléfonos (con un WebView antiguo, Fauxx se cierra y se vuelve a abrir para terminar); «Detener» en la notificación deja la protección desactivada; «Guardar en el dispositivo» ya no cierra la app y funciona en Android 8 y 9.
+• Tras una actualización, Fauxx pide permiso para mostrar notificaciones si nunca lo tuvo; las necesita para pedirte que reanudes la protección.
+• Arreglos de diseño para pantallas pequeñas y texto grande, y de traducción.
