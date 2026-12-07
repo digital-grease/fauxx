@@ -1,6 +1,5 @@
 package com.fauxx.service
 
-import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -54,10 +53,7 @@ class StartEngineReceiver : BroadcastReceiver() {
         if (!started) return
 
         // The user acted on the prompt and the service is starting — clear it.
-        runCatching {
-            (appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                .cancel(RESUME_NOTIFICATION_ID)
-        }.onFailure { Timber.w(it, "StartEngineReceiver: failed to cancel the resume notification") }
+        withdrawResumeNotification(appContext)
 
         // Persist the user's explicit intent: ENABLED=true. Idempotent in the common case (the
         // flag is already true), but it also closes the race where the engine was toggled off

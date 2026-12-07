@@ -45,27 +45,27 @@ class SyncNoticeTest {
     fun `a persona that could be adopted reads as imported`() {
         assertEquals(
             "Imported decoy persona David Roux (c64fab67)",
-            receivedNotice(app, received(receivedAt + 30 * day)),
+            receivedNotice(received(receivedAt + 30 * day)).resolve(app),
         )
     }
 
     @Test
     fun `a persona refused for running too long says it was not used, and why`() {
-        val notice = receivedNotice(app, received(receivedAt + 134 * day))
+        val notice = receivedNotice(received(receivedAt + 134 * day)).resolve(app)
         assertTrue(notice, notice.startsWith("Received decoy persona David Roux (c64fab67), not used"))
         assertTrue(notice, notice.contains("date and time"))
     }
 
     @Test
     fun `an expired persona says it was not used, and why`() {
-        val notice = receivedNotice(app, received(receivedAt - 1))
+        val notice = receivedNotice(received(receivedAt - 1)).resolve(app)
         assertTrue(notice, notice.contains("not used") && notice.contains("expired"))
     }
 
     @Test
     fun `the notices are in the app's language`() {
         val es = AppLocale.explicitContext(app, "es")
-        assertTrue(receivedNotice(es, received(receivedAt + 134 * day)).contains("no usada"))
-        assertTrue(receivedNotice(es, received(receivedAt + 30 * day)).contains("importada"))
+        assertTrue(receivedNotice(received(receivedAt + 134 * day)).resolve(es).contains("no usada"))
+        assertTrue(receivedNotice(received(receivedAt + 30 * day)).resolve(es).contains("importada"))
     }
 }

@@ -183,6 +183,23 @@ class BootReceiverTest {
     }
 
     @Test
+    fun `an engine that already runs gets no resume notification`() {
+        // Android 15+ sends BOOT_COMPLETED to a force-stopped app when it is next launched, while
+        // that launch starts the engine: the rc4 re-check found "Tap to resume" beside it.
+        primeDataStore(enabled = true, resumeOnBoot = true)
+        PhantomForegroundService.setRunningForTest(true)
+        try {
+            assertEquals(BootAction.NOTHING, handle(todayAt(12)))
+            assertEquals(BootAction.NOTHING, handle(todayAt(2)))
+        } finally {
+            PhantomForegroundService.setRunningForTest(false)
+        }
+
+        assertEquals("nothing to tap", 0, notificationManager.activeNotifications.size)
+        assertNull("nothing armed", shadowOf(alarmManager).nextScheduledAlarm)
+    }
+
+    @Test
     fun `the decision`() {
         val noon = todayAt(12)
         val night = todayAt(2)
@@ -191,6 +208,7 @@ class BootReceiverTest {
         assertEquals(BootAction.NOTIFY, bootAction(true, true, night, 22, 6)) // window wraps midnight
         assertEquals(BootAction.NOTHING, bootAction(false, true, noon, 7, 23))
         assertEquals(BootAction.NOTHING, bootAction(true, false, night, 7, 23))
+        assertEquals(BootAction.NOTHING, bootAction(true, true, noon, 7, 23, engineRunning = true))
     }
 
     /** onReceive works off the main thread; wait for its notification. */

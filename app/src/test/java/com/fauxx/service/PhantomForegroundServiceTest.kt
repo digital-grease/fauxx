@@ -275,6 +275,32 @@ class PhantomForegroundServiceTest {
     }
 
     @Test
+    fun `a tap-to-resume notice goes once the engine runs`() {
+        // Android 15+ sends BOOT_COMPLETED to a force-stopped app when it is next launched, so the
+        // boot receiver posted "Tap to resume" while that launch started the engine, and it stayed
+        // beside the running engine (rc4 re-check, Android 16).
+        val service = serviceIn(EngineState.ACTIVE)
+        postResumeNotification(service)
+        assertNotNull(notifications(service).getNotification(RESUME_NOTIFICATION_ID))
+
+        service.onStartCommand(PhantomForegroundService.startIntent(service), 0, 1)
+        assertNull("withdrawn once foregrounded", notifications(service).getNotification(RESUME_NOTIFICATION_ID))
+
+        // Posted again after the start (the receiver's check raced it): the next active state withdraws it.
+        postResumeNotification(service)
+        service.onEngineState(EngineState.ACTIVE)
+        assertNull("withdrawn when the engine is active", notifications(service).getNotification(RESUME_NOTIFICATION_ID))
+    }
+
+    @Test
+    fun `a paused engine leaves a tap-to-resume notice alone`() {
+        val service = serviceIn(EngineState.PAUSED_WIFI)
+        postResumeNotification(service)
+        service.onEngineState(EngineState.PAUSED_WIFI)
+        assertNotNull(notifications(service).getNotification(RESUME_NOTIFICATION_ID))
+    }
+
+    @Test
     fun `the metered-Wi-Fi notice goes once the engine runs again, not while it is paused`() {
         // It stayed in the shade through the next day after the network was unmetered.
         val service = serviceIn(EngineState.PAUSED_METERED_WIFI)

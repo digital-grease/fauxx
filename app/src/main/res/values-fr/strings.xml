@@ -500,6 +500,7 @@
     <string name="about_version">v%1$s (build %2$d)</string>
     <string name="settings_clear_dialog_title">Effacer toutes les données ?</string>
     <string name="settings_clear_dialog_body">Cela supprimera définitivement :\n• Tous les journaux d\'actions\n• Ton profil démographique et les profils publicitaires importés\n• Tes propres recherches et sites\n• L\'historique des personas générés et les personas reçus d\'appareils appairés\n• Tes appareils appairés et la clé de synchronisation de cet appareil (il faudra les appairer à nouveau)\n\nTous les paramètres sauf la langue de l\'appli seront réinitialisés à leurs valeurs par défaut, et le moteur et la synchronisation LAN s\'arrêteront. Une fois relancé, ses leurres seront façonnés uniquement par un persona synthétique, sans aucune donnée sur toi.\n\nCette action est irréversible.</string>
+    <string name="settings_clear_dialog_restart">Sur ce téléphone, Fauxx va se fermer puis se rouvrir pour terminer.</string>
     <string name="settings_clear_dialog_confirm">Tout effacer</string>
 
     <!-- Targeting screen — LLM-DRAFTED 2026-05-16, PENDING NATIVE-SPEAKER REVIEW -->

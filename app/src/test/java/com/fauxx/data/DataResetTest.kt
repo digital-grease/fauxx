@@ -73,13 +73,41 @@ class DataResetTest {
     private val jars: PersonaJarStore = mockk(relaxed = true)
     private val syncSettings: com.fauxx.sync.SyncSettings = mockk(relaxed = true)
     private val services: DataReset.ServiceControl = mockk(relaxed = true)
+    private val webViewData: DataReset.WebViewData = mockk(relaxed = true)
 
     private fun reset() = DataReset(
         engine, resumeScheduler, profileRepo, actionLogDao, demographicDao, platformDao, snapshotDao,
         historyDao, personaLayer, targetingEngine, customPool, circadian, crawlHealth, fileTree, markov,
-        pairedPeers, syncedPersonas, sealedChannel, jars, syncSettings, services,
+        pairedPeers, syncedPersonas, sealedChannel, jars, syncSettings, services, webViewData,
         main = Dispatchers.Unconfined, io = Dispatchers.Unconfined,
     )
+
+    @Test
+    fun `service workers that can only go at the next start restart Fauxx, after everything else`() = runBlocking {
+        // WebView 69 (no MULTI_PROFILE): the rc4 re-check found a site's service worker and its
+        // cache after Clear All Data, which no WebView call removes while WebView is loaded.
+        every { webViewData.clearServiceWorkers() } returns true
+
+        reset().resetAll().join()
+
+        coVerifyOrder {
+            jars.clearDefaultStorage()
+            webViewData.clearServiceWorkers()
+            profileRepo.saveProfile(PoisonProfile())
+            fileTree.flush()
+            webViewData.restartApp()
+        }
+    }
+
+    @Test
+    fun `no restart when the service workers went at once or need nothing`() = runBlocking {
+        every { webViewData.clearServiceWorkers() } returns false
+
+        reset().resetAll().join()
+
+        verify { webViewData.clearServiceWorkers() }
+        verify(exactly = 0) { webViewData.restartApp() }
+    }
 
     @Test
     fun `the engine is stopped and torn down before anything is deleted`() = runBlocking {

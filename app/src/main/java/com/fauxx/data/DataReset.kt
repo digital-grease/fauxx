@@ -1,6 +1,8 @@
 package com.fauxx.data
 
 import android.content.Context
+import android.content.Intent
+import android.os.Process
 import com.fauxx.data.crawllist.UrlHealthTracker
 import com.fauxx.data.custompool.CustomPoolRepository
 import com.fauxx.data.db.ActionLogDao
@@ -10,6 +12,7 @@ import com.fauxx.engine.PoisonEngine
 import com.fauxx.engine.PoisonProfileRepository
 import com.fauxx.engine.scheduling.CircadianObserver
 import com.fauxx.engine.webview.PersonaJarStore
+import com.fauxx.engine.webview.ServiceWorkerWipe
 import com.fauxx.logging.EncryptedFileTree
 import com.fauxx.service.PhantomForegroundService
 import com.fauxx.service.ResumeScheduler
@@ -51,6 +54,9 @@ import javax.inject.Singleton
  *    devices, the paired devices themselves, the device key (a new one is made on next use),
  *    and the per-persona cookie jars that are not in use.
  * 5. Settings go back to their defaults.
+ * 6. On a WebView without MULTI_PROFILE, where every persona browsed in the default profile, its
+ *    service workers go too ([WebViewData]). They can only be deleted before WebView loads, so
+ *    Fauxx closes and opens again.
  *
  * It runs in its own application-scoped job, not the screen's: closing Settings must not cancel
  * it halfway (the lesson of #366).
@@ -78,6 +84,7 @@ class DataReset internal constructor(
     private val personaJars: PersonaJarStore,
     private val syncSettings: SyncSettings,
     private val serviceControl: ServiceControl,
+    private val webViewData: WebViewData,
     private val main: CoroutineDispatcher,
     io: CoroutineDispatcher,
 ) {
@@ -110,7 +117,7 @@ class DataReset internal constructor(
         profileSnapshotDao, personaHistoryDao, personaLayer, targetingEngine, customPool,
         circadianObserver, crawlHealth, encryptedFileTree, markovGenerator, pairedPeers,
         syncedPersonas, sealedChannel, personaJars, syncSettings,
-        ServiceControl.Android(context), Dispatchers.Main, Dispatchers.IO,
+        ServiceControl.Android(context), WebViewData.Android(context, personaJars), Dispatchers.Main, Dispatchers.IO,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + io)
@@ -159,6 +166,9 @@ class DataReset internal constructor(
         step("cookie jars") { personaJars.deleteJarsExcept(emptySet()) }
         // The default profile: every persona's jar on a WebView without MULTI_PROFILE.
         step("shared WebView storage") { personaJars.clearDefaultStorage() }
+        // Its service workers and their caches, which no WebView call clears there.
+        var restart = false
+        step("service workers") { restart = webViewData.clearServiceWorkers() }
 
         // 5. Settings.
         step("layers") {
@@ -168,7 +178,19 @@ class DataReset internal constructor(
         }
         profileRepo.saveProfile(PoisonProfile())
         Timber.i("DataReset: done")
+
+        // 6. The service workers can only be deleted before WebView loads: at the next start.
+        if (restart) {
+            Timber.i("DataReset: restarting to delete WebView's service workers")
+            step("restart") {
+                encryptedFileTree.flush()
+                webViewData.restartApp()
+            }
+        }
     }
+
+    /** Whether Clear All Data closes and reopens Fauxx (see [WebViewData]), so the dialog can say so. */
+    fun restartNeeded(): Boolean = runCatching { webViewData.restartNeeded() }.getOrDefault(false)
 
     /** One part of the wipe; a failure is logged and the rest still runs. */
     private suspend fun step(name: String, block: suspend () -> Unit) {
@@ -189,6 +211,48 @@ class DataReset internal constructor(
             }
 
             override fun stopSyncService() = SyncForegroundService.stop(context)
+        }
+    }
+
+    /**
+     * WebView's service workers, behind an interface so tests need no WebView. Without
+     * MULTI_PROFILE every persona browses in WebView's default profile, and no WebView call removes
+     * its service workers or their caches (see [ServiceWorkerWipe]). With MULTI_PROFILE each
+     * persona's profile is deleted whole with its jar, so nothing more is needed.
+     */
+    interface WebViewData {
+        /** Arrange their deletion at the next start. True when Fauxx must restart to finish. */
+        fun clearServiceWorkers(): Boolean
+
+        /** Whether [clearServiceWorkers] needs a restart on this phone. */
+        fun restartNeeded(): Boolean
+
+        /** Close Fauxx and open it again, in a new process. */
+        fun restartApp()
+
+        class Android(private val context: Context, private val personaJars: PersonaJarStore) : WebViewData {
+
+            override fun clearServiceWorkers(): Boolean {
+                if (personaJars.isSupported) return false
+                // WebView is loaded by now (the cookies were emptied through CookieManager), and
+                // holds the files open until the process ends.
+                ServiceWorkerWipe.requestAtNextStart(context)
+                return true
+            }
+
+            override fun restartNeeded(): Boolean = !personaJars.isSupported
+
+            override fun restartApp() {
+                // A new task in its base state, then this process ends; the system starts a new one
+                // for the activity, and FauxxApp deletes the service workers before WebView loads.
+                // Without a launch intent, or in the background where Android refuses an activity
+                // start, Fauxx just closes, and the deletion happens when it is next opened.
+                context.packageManager.getLaunchIntentForPackage(context.packageName)?.component?.let { main ->
+                    runCatching { context.startActivity(Intent.makeRestartActivityTask(main)) }
+                        .onFailure { Timber.w(it, "DataReset: could not open Fauxx again") }
+                }
+                Process.killProcess(Process.myPid())
+            }
         }
     }
 

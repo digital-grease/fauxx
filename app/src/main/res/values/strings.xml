@@ -494,6 +494,7 @@
     <string name="sync_status_not_used_clock">Received decoy persona %1$s (%2$s), not used: it would last longer than any persona may. Check the date and time on both devices.</string>
     <string name="settings_clear_dialog_title">Clear All Data?</string>
     <string name="settings_clear_dialog_body">This will permanently delete:\n• All action logs\n• Your demographic profile and imported ad profiles\n• Your own searches and sites\n• Persona history, and personas received from paired devices\n• Your paired devices and this device\'s sync key (pair again to sync)\n\nAll settings except the app\'s language will be reset to defaults, and the engine and LAN sync will stop. Once restarted, its decoys are shaped by a synthetic persona alone, with no data about you.\n\nThis cannot be undone.</string>
+    <string name="settings_clear_dialog_restart">On this phone, Fauxx closes and opens again to finish.</string>
     <string name="settings_clear_dialog_confirm">Clear Everything</string>
 
     <!-- Targeting screen -->

@@ -677,10 +677,14 @@ fun SettingsScreen(
     }
 
     if (showClearDialog) {
+        val restarts = remember { viewModel.clearAllRestarts() }
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text(stringResource(R.string.settings_clear_dialog_title)) },
-            text = { Text(stringResource(R.string.settings_clear_dialog_body)) },
+            text = {
+                val body = stringResource(R.string.settings_clear_dialog_body)
+                Text(if (restarts) body + "\n\n" + stringResource(R.string.settings_clear_dialog_restart) else body)
+            },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.resetToDefaults()

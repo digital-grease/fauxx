@@ -58,6 +58,17 @@ fun postResumeNotification(context: Context) {
 }
 
 /**
+ * Withdraw the tap-to-resume notification: the engine is running, so there is nothing to resume.
+ * On Android 15+ a force-stopped app gets BOOT_COMPLETED when it is next launched, so
+ * [BootReceiver] posted it while the launch's own reconcile was starting the engine, and it stayed
+ * beside the running engine (the v0.10.0 rc4 re-check, Android 16).
+ */
+fun withdrawResumeNotification(context: Context) {
+    runCatching { NotificationManagerCompat.from(context).cancel(RESUME_NOTIFICATION_ID) }
+        .onFailure { Timber.w(it, "Failed to withdraw the resume notification") }
+}
+
+/**
  * The tap-to-resume notification, in the app's language: a receiver's or service's own
  * context is in the phone's language below Android 13.
  */

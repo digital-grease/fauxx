@@ -500,6 +500,7 @@
     <string name="about_version">v%1$s (compilación %2$d)</string>
     <string name="settings_clear_dialog_title">¿Borrar todos los datos?</string>
     <string name="settings_clear_dialog_body">Esto eliminará permanentemente:\n• Todos los registros de acciones\n• Tu perfil demográfico y los perfiles publicitarios importados\n• Tus propias búsquedas y sitios\n• El historial de personas sintéticas y las personas recibidas de dispositivos emparejados\n• Tus dispositivos emparejados y la clave de sincronización de este dispositivo (tendrás que volver a emparejarlos)\n\nTodos los ajustes salvo el idioma de la app se restablecerán a sus valores por defecto, y el motor y la sincronización LAN se detendrán. Cuando lo reinicies, sus señuelos se basarán solo en una persona sintética, sin datos sobre ti.\n\nEsto no se puede deshacer.</string>
+    <string name="settings_clear_dialog_restart">En este teléfono, Fauxx se cerrará y volverá a abrirse para terminar.</string>
     <string name="settings_clear_dialog_confirm">Borrar todo</string>
 
     <!-- Targeting screen — LLM-DRAFTED 2026-05-16, PENDING NATIVE-SPEAKER REVIEW -->

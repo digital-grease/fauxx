@@ -5,8 +5,8 @@ import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fauxx.R
-import com.fauxx.locale.AppLocale
 import com.fauxx.sync.SyncSettings
+import com.fauxx.ui.format.UiText
 import com.fauxx.data.model.SyntheticPersona
 import com.fauxx.service.SyncForegroundService
 import com.fauxx.sync.data.PairedPeer
@@ -44,8 +44,9 @@ data class SyncUiState(
     val fingerprint: String? = null,
     val qrBitmap: Bitmap? = null,
     val myPayload: String? = null,
-    val statusMessage: String? = null,
-    val lastImport: String? = null,
+    /** Resolved by the screen, so it follows a language change (see [UiText]). */
+    val statusMessage: UiText? = null,
+    val lastImport: UiText? = null,
     /** The stored manual peer address, "host:port", or null (#213). */
     val manualPeer: String? = null,
 )
@@ -68,9 +69,6 @@ class SyncViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val gson = Gson()
-
-    /** Status text in the app's language, which the application context lacks below Android 13. */
-    private val text: Context get() = AppLocale.localizedContext(appContext)
 
     private val _uiState = MutableStateFlow(SyncUiState())
     val uiState: StateFlow<SyncUiState> = _uiState.asStateFlow()
@@ -104,7 +102,7 @@ class SyncViewModel @Inject constructor(
         // Surface inbound synced personas as a transparency notice (persistence is the gate).
         syncPersonaStore.observeLatest()
             .onEach { received ->
-                received?.let { _uiState.value = _uiState.value.copy(lastImport = receivedNotice(text, it)) }
+                received?.let { _uiState.value = _uiState.value.copy(lastImport = receivedNotice(it)) }
             }
             .launchIn(viewModelScope)
     }
@@ -133,7 +131,7 @@ class SyncViewModel @Inject constructor(
                 withContext(NonCancellable) { syncSettings.setManualPeer(null) }
                 _uiState.value = _uiState.value.copy(
                     manualPeer = null,
-                    statusMessage = text.getString(R.string.sync_status_manual_ip_cleared)
+                    statusMessage = UiText(R.string.sync_status_manual_ip_cleared)
                 )
                 return@launch
             }
@@ -142,7 +140,7 @@ class SyncViewModel @Inject constructor(
             }
             if (addr == null) {
                 _uiState.value = _uiState.value.copy(
-                    statusMessage = text.getString(R.string.sync_status_manual_ip_invalid)
+                    statusMessage = UiText(R.string.sync_status_manual_ip_invalid)
                 )
                 return@launch
             }
@@ -151,7 +149,7 @@ class SyncViewModel @Inject constructor(
             withContext(NonCancellable) { syncSettings.setManualPeer(hostPort) }
             _uiState.value = _uiState.value.copy(
                 manualPeer = hostPort,
-                statusMessage = text.getString(R.string.sync_status_manual_ip_set, hostPort)
+                statusMessage = UiText(R.string.sync_status_manual_ip_set, hostPort)
             )
         }
     }
@@ -166,9 +164,7 @@ class SyncViewModel @Inject constructor(
         }
         _uiState.value = _uiState.value.copy(
             syncEnabled = enabled,
-            statusMessage = text.getString(
-                if (enabled) R.string.sync_status_enabled else R.string.sync_status_stopped
-            )
+            statusMessage = UiText(if (enabled) R.string.sync_status_enabled else R.string.sync_status_stopped)
         )
     }
 
@@ -178,8 +174,8 @@ class SyncViewModel @Inject constructor(
             val result = runCatching { pairingManager.completePairing(payload) }
             _uiState.value = _uiState.value.copy(
                 statusMessage = result.fold(
-                    onSuccess = { text.getString(R.string.sync_status_paired, it.name, it.fingerprint) },
-                    onFailure = { text.getString(R.string.sync_status_pair_failed, it.message ?: "") }
+                    onSuccess = { UiText(R.string.sync_status_paired, it.name, it.fingerprint) },
+                    onFailure = { UiText(R.string.sync_status_pair_failed, it.message ?: "") }
                 )
             )
         }
@@ -190,7 +186,7 @@ class SyncViewModel @Inject constructor(
         viewModelScope.launch {
             pairedPeerRepository.unpair(peer.publicKey)
             _uiState.value = _uiState.value.copy(
-                statusMessage = text.getString(R.string.sync_status_removed, peer.name)
+                statusMessage = UiText(R.string.sync_status_removed, peer.name)
             )
         }
     }
@@ -202,29 +198,29 @@ class SyncViewModel @Inject constructor(
             // deterministically failed with a confusing "no route" error. Tell the user plainly.
             if (!_uiState.value.syncEnabled) {
                 _uiState.value = _uiState.value.copy(
-                    statusMessage = text.getString(R.string.sync_status_push_requires_enabled)
+                    statusMessage = UiText(R.string.sync_status_push_requires_enabled)
                 )
                 return@launch
             }
             val peers = pairedPeers.value
             if (peers.isEmpty()) {
                 _uiState.value = _uiState.value.copy(
-                    statusMessage = text.getString(R.string.sync_status_no_peers)
+                    statusMessage = UiText(R.string.sync_status_no_peers)
                 )
                 return@launch
             }
             val persona = latestLocalPersona()
             if (persona == null) {
                 _uiState.value = _uiState.value.copy(
-                    statusMessage = text.getString(R.string.sync_status_no_persona)
+                    statusMessage = UiText(R.string.sync_status_no_persona)
                 )
                 return@launch
             }
             val result = tcpClient.pushPersonaToAll(persona, peers)
             val message = if (result.failedPeerNames.isEmpty()) {
-                text.getString(R.string.sync_status_push_result, result.sent, peers.size)
+                UiText(R.string.sync_status_push_result, result.sent, peers.size)
             } else {
-                text.getString(
+                UiText(
                     R.string.sync_status_push_result_failures,
                     result.sent, peers.size, result.failedPeerNames.joinToString()
                 )
@@ -254,12 +250,12 @@ internal suspend fun activeLocalPersona(dao: PersonaHistoryDao, gson: Gson): Syn
  * refused, while the dashboard kept the old persona and nothing said why. The rule is applied as it
  * stood when the persona arrived, so the notice does not change as time passes.
  */
-internal fun receivedNotice(text: Context, received: ReceivedPersona): String {
+internal fun receivedNotice(received: ReceivedPersona): UiText {
     val (persona, receivedAt) = received
     val res = when (syncedPersonaRefusal(persona, receivedAt)) {
         null -> R.string.sync_status_imported
         SyncedPersonaRefusal.EXPIRED -> R.string.sync_status_not_used_expired
         SyncedPersonaRefusal.EXPIRES_TOO_LATE -> R.string.sync_status_not_used_clock
     }
-    return text.getString(res, persona.name, persona.id.take(8))
+    return UiText(res, persona.name, persona.id.take(8))
 }
