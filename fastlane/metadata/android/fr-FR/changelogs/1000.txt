@@ -1,0 +1,13 @@
+• Un bruit plus proche de celui d'une personne (#322) : des sessions avec des pauses, un rythme quotidien et hebdomadaire, et pour chaque persona un moteur de recherche habituel et des sites favoris, pondérés selon leur popularité réelle. Le bruit DNS ressemble désormais à des chargements de pages.
+• Fauxx poursuit sa lecture au sein d'un site et consulte des pages de catégories et de produits de boutiques, jamais pour des achats sensibles ni un panier ou un paiement.
+• Nouveau réglage « Afficher les pages comme à l'écran », activé par défaut : un site ne peut pas savoir que personne ne regarde. Il consomme plus de batterie ; « Recherches seulement » ou « Désactivé » l'économisent.
+• Les pages que visite Fauxx restent muettes, là où le WebView du téléphone peut couper leur son.
+• L'identité d'appareil propre à chaque persona fonctionne désormais dans l'application publiée ; depuis la v0.6.0, toutes utilisaient le même téléphone par défaut.
+• Les positions simulées s'éloignent des lieux sensibles.
+• Liens morts retirés des listes de sites (#390).
+• L'interrupteur de la synchronisation LAN n'est plus caché sous les icônes de l'en-tête ; la synchronisation LAN se souvient qu'elle était activée et de l'adresse de l'autre appareil, et envoie la persona utilisée, non la plus récente.
+• La langue choisie dans Fauxx fonctionne désormais sous Android 8 à 12, les notifications la suivent, et une langue attribuée à Fauxx dans les réglages d'Android est prise en compte.
+• La protection reprend d'elle-même au début des heures actives : sous Android 12, il fallait toucher chaque matin, et un redémarrage en dehors des heures actives le demandait aussitôt.
+• « Effacer toutes les données » arrête la protection et efface les cookies et les données enregistrées des sites sur tous les téléphones (avec un WebView ancien, Fauxx se ferme et se rouvre pour terminer) ; « Arrêter » dans la notification laisse la protection désactivée ; « Enregistrer sur l'appareil » ne fait plus planter l'application et fonctionne sous Android 8 et 9.
+• Après une mise à jour, Fauxx demande à afficher des notifications s'il n'en a jamais eu le droit ; il en a besoin pour vous proposer de reprendre la protection.
+• Corrections de mise en page pour les petits écrans et les grands textes, et de traduction.
