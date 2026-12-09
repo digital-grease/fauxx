@@ -1,6 +1,6 @@
 [versions]
 agp = "9.5.2"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 kover = "0.9.11"
 ksp = "2.3.14"
 coreKtx = "1.19.1"
