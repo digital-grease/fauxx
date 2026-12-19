@@ -2,7 +2,7 @@
 agp = "9.5.2"
 kotlin = "2.4.21"
 kover = "0.9.11"
-ksp = "2.3.14"
+ksp = "2.3.15"
 coreKtx = "1.19.1"
 lifecycle = "2.11.1"
 activityCompose = "1.13.0"
