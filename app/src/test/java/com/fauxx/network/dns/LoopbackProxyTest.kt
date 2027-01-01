@@ -93,11 +93,17 @@ class LoopbackProxyTest {
         assertTrue(head, head.startsWith("HTTP/1.1 200"))
         assertEquals(listOf("example.com"), resolved)
 
+        val relayedBefore = LoopbackTraffic.relayedBytes
         s.getOutputStream().apply { write("ping".toByteArray()); flush() }
         val back = ByteArray(4)
         var read = 0
         while (read < 4) read += s.getInputStream().read(back, read, 4 - read)
         assertEquals("ping", String(back))
+        // Both directions count toward the mobile data correction (#432). The proxy adds the reply a
+        // moment after this side has read it.
+        val deadline = System.nanoTime() + 2_000_000_000L
+        while (LoopbackTraffic.relayedBytes < relayedBefore + 8 && System.nanoTime() < deadline) Thread.sleep(5)
+        assertEquals(8L, LoopbackTraffic.relayedBytes - relayedBefore)
         s.close()
     }
 

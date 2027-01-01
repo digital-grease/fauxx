@@ -267,6 +267,19 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.error
                 )
             }
+            if (mobile != null) {
+                val usedToday by viewModel.mobileDataToday.collectAsState()
+                Spacer(Modifier.height(4.dp))
+                MobileDataLimitSection(
+                    level = mobile,
+                    images = uiState.imagesOnMobile,
+                    limitMb = uiState.mobileDataLimitMb,
+                    usedToday = usedToday,
+                    activeHours = uiState.activeHoursPerDay,
+                    supported = viewModel.mobileDataCounted,
+                    onLimitChange = viewModel::setMobileDataLimitMb,
+                )
+            }
         }
 
         // Wi-Fi intensity while charging (issue #316): a boost over the Wi-Fi tier while plugged
@@ -375,6 +388,32 @@ fun SettingsScreen(
                     checked = uiState.loadImages,
                     onCheckedChange = { viewModel.setLoadImages(it) }
                 )
+            }
+            // Images on mobile data are a choice of their own (#432).
+            if (uiState.loadImages) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.settings_load_images_mobile_title),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            stringResource(R.string.settings_load_images_mobile_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = uiState.loadImagesOnMobile,
+                        onCheckedChange = { viewModel.setLoadImagesOnMobile(it) }
+                    )
+                }
             }
         }
 

@@ -25,6 +25,7 @@
     <string name="notification_paused_metered_wifi">En pause — ce réseau Wi-Fi est facturé à l\'usage</string>
     <string name="notification_paused_network_blocked">En pause : Android restreint le réseau en arrière-plan de Fauxx</string>
     <string name="notification_paused_battery_saver">En pause — Économiseur de batterie activé</string>
+    <string name="notification_paused_mobile_data_limit">En pause : limite quotidienne de données mobiles atteinte</string>
     <string name="notification_paused_quiet_hours">En pause — en dehors des heures actives</string>
     <string name="sync_notification_channel_name">Synchronisation LAN</string>
     <string name="sync_notification_channel_desc">Active pendant la synchronisation des personas leurres avec les appareils appairés de votre réseau local</string>
@@ -357,6 +358,13 @@
     <string name="settings_mobile_intensity_title">Intensité en données mobiles</string>
     <string name="settings_intensity_off">Désactivé</string>
     <string name="settings_mobile_intensity_off_description">En pause en données mobiles</string>
+    <string name="settings_mobile_data_estimate">Environ %1$s de données mobiles par heure, davantage sur certains téléphones</string>
+    <string name="settings_mobile_data_limit_title">Limite quotidienne de données mobiles</string>
+    <string name="settings_mobile_data_limit_none">Sans limite</string>
+    <string name="settings_mobile_data_limit_description">À cette limite, Fauxx s\'arrête jusqu\'à demain ou jusqu\'à ce que tu sois en Wi-Fi. Elle peut être dépassée d\'une page ou deux. Le Wi-Fi facturé à l\'usage compte aussi. Au plus environ %1$s par mois.</string>
+    <string name="settings_mobile_data_limit_none_description">Rien n\'arrête Fauxx. Une journée entière en données mobiles pourrait utiliser environ %1$s.</string>
+    <string name="settings_mobile_data_used_today">Utilisé aujourd\'hui : %1$s</string>
+    <string name="settings_mobile_data_uncounted">Ce téléphone n\'indique pas combien de données Fauxx utilise, donc une limite ne peut pas fonctionner ici.</string>
     <string name="settings_charging_intensity_title">Intensité en Wi-Fi pendant la charge</string>
     <string name="settings_charging_intensity_off_description">Désactivé : l\'intensité en Wi-Fi s\'applique aussi pendant la charge</string>
     <string name="settings_charging_intensity_description">Utilisée quand le téléphone est branché sur un Wi-Fi non limité. Les données mobiles et les Wi-Fi limités gardent leur propre réglage, et les heures actives, l\'économiseur de batterie et les seuils de batterie s\'appliquent toujours.</string>
@@ -364,7 +372,9 @@
     <string name="settings_resume_on_boot_title">Reprendre après redémarrage</string>
     <string name="settings_resume_on_boot_description">Après un redémarrage, reprendre la protection. Pendant vos heures actives, une notification demande un appui, car Android n\'autorise pas les applications à démarrer seules en arrière-plan. En dehors, la protection reprend d\'elle-même au début de vos heures actives, ou demande alors un appui si Fauxx n\'a pas le droit de programmer des alarmes.</string>
     <string name="settings_load_images_title">Charger les images des pages synthétiques</string>
-    <string name="settings_load_images_description">Activé : les pages chargent les images comme un vrai navigateur, donc les pixels de suivi se déclenchent et chaque visite paraît normale au site. Désactivé : les images sont ignorées, ce qui économise beaucoup de données car elles représentent l\'essentiel du poids d\'une page, mais un navigateur qui ne charge jamais d\'images est inhabituel, et les traqueurs à pixel n\'enregistrent jamais la visite.</string>
+    <string name="settings_load_images_description">Activé : les pages chargent les images comme un vrai navigateur, donc les pixels de suivi se déclenchent et chaque visite paraît normale au site. Désactivé : les images sont ignorées, ce qui économise environ un tiers des données, mais un navigateur qui ne charge jamais d\'images est inhabituel, et les traqueurs à pixel n\'enregistrent jamais la visite.</string>
+    <string name="settings_load_images_mobile_title">Charger aussi les images en données mobiles</string>
+    <string name="settings_load_images_mobile_description">Désactivé : les images se chargent en Wi-Fi uniquement. Activé : Fauxx consomme environ une fois et demie plus de données mobiles.</string>
     <string name="settings_page_rendering_title">Afficher les pages comme à l\'écran</string>
     <string name="settings_page_rendering_description">Les pages chargées par Fauxx sont dessinées hors écran comme un téléphone les dessinerait à l\'écran, pour qu\'un site ne puisse pas savoir que personne ne regarde. Cela consomme plus de batterie, surtout sur les pages avec animations ou vidéo. « Recherches seulement » ne dessine que les recherches et « Désactivé » ne dessine rien.</string>
     <string name="settings_page_rendering_all">Toutes les pages</string>
@@ -592,6 +602,10 @@
     <string name="dashboard_network_blocked_explainer">Tu es connecté, mais Android empêche Fauxx d\'utiliser le réseau en arrière-plan. Autorise l\'utilisation de la batterie sans restriction et les données en arrière-plan pour Fauxx (Paramètres > Applications > Fauxx). Fauxx reprend tout seul quand l\'accès revient.</string>
     <string name="dashboard_engine_state_paused_battery">Batterie sous le seuil</string>
     <string name="dashboard_engine_state_paused_battery_saver">Économiseur de batterie activé</string>
+    <string name="dashboard_engine_state_paused_mobile_data_limit">Limite quotidienne de données mobiles atteinte</string>
+    <string name="dashboard_mobile_data_limit_explainer">Fauxx reprend dès que tu es en Wi-Fi, ou demain. Tu peux changer la limite dans les Paramètres.</string>
+    <string name="dashboard_mobile_data_today">Données mobiles aujourd\'hui : %1$s sur %2$s</string>
+    <string name="dashboard_mobile_data_today_no_limit">Données mobiles aujourd\'hui : %1$s</string>
     <string name="dashboard_engine_state_paused_rate_limit">Limite horaire atteinte</string>
     <string name="dashboard_engine_state_paused_quiet_hours">En dehors des heures actives</string>
     <string name="dashboard_engine_state_stopped">Moteur arrêté</string>
@@ -599,6 +613,8 @@
     <string name="dashboard_engine_state_restarting_at">Redémarrage à %1$s</string>
     <string name="dashboard_engine_state_paused_until">En pause, reprise à %1$s</string>
     <string name="dashboard_action_use_mobile_data">Utiliser les données mobiles</string>
+    <string name="dashboard_use_mobile_data_cost">Utilise environ %1$s par heure et s\'arrête à %2$s par jour. Tu peux changer les deux dans les Paramètres.</string>
+    <string name="dashboard_use_mobile_data_cost_no_limit">Utilise environ %1$s par heure, sans limite quotidienne. Tu peux changer les deux dans les Paramètres.</string>
     <string name="dashboard_category_distribution_title">RÉPARTITION DES CATÉGORIES</string>
     <string name="dashboard_category_distribution_help">Montre comment ton bruit synthétique est réparti entre les catégories de sujets. Une répartition plus large signifie que les traqueurs voient un profil plus confus. Les catégories sont pondérées par le moteur de ciblage pour maximiser la distance avec tes centres d\'intérêt réels.</string>
     <string name="dashboard_category_other">Autre</string>

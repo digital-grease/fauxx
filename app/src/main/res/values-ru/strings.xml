@@ -35,6 +35,7 @@
     <string name="notification_paused_metered_wifi">Пауза — это лимитное Wi-Fi-подключение</string>
     <string name="notification_paused_network_blocked">Пауза: Android ограничивает фоновую сеть Fauxx</string>
     <string name="notification_paused_battery_saver">Пауза — включён режим энергосбережения</string>
+    <string name="notification_paused_mobile_data_limit">Пауза: дневной лимит мобильных данных исчерпан</string>
     <string name="notification_paused_quiet_hours">Пауза — вне активных часов</string>
     <string name="sync_notification_channel_name">Синхронизация по LAN</string>
     <string name="sync_notification_channel_desc">Активно во время синхронизации подставных личностей с сопряжёнными устройствами в вашей локальной сети</string>
@@ -171,6 +172,13 @@
     <string name="settings_mobile_intensity_title">Интенсивность на мобильных данных</string>
     <string name="settings_intensity_off">Выкл.</string>
     <string name="settings_mobile_intensity_off_description">Приостановлено на мобильных данных</string>
+    <string name="settings_mobile_data_estimate">Около %1$s мобильных данных в час, на некоторых телефонах больше</string>
+    <string name="settings_mobile_data_limit_title">Дневной лимит мобильных данных</string>
+    <string name="settings_mobile_data_limit_none">Без лимита</string>
+    <string name="settings_mobile_data_limit_description">Дойдя до лимита, Fauxx останавливается до завтра или до подключения к Wi-Fi. Превышение возможно на одну-две страницы. Лимитный Wi-Fi тоже учитывается. Не больше примерно %1$s в месяц.</string>
+    <string name="settings_mobile_data_limit_none_description">Fauxx ничто не останавливает. За целый день на мобильных данных может уйти около %1$s.</string>
+    <string name="settings_mobile_data_used_today">Использовано сегодня: %1$s</string>
+    <string name="settings_mobile_data_uncounted">Этот телефон не сообщает, сколько данных расходует Fauxx, поэтому лимит здесь работать не может.</string>
     <string name="settings_charging_intensity_title">Интенсивность по Wi-Fi при зарядке</string>
     <string name="settings_charging_intensity_off_description">Выкл.: при зарядке тоже действует интенсивность по Wi-Fi</string>
     <string name="settings_charging_intensity_description">Действует, когда телефон заряжается и подключён к безлимитной сети Wi-Fi. Мобильные данные и лимитные сети Wi-Fi сохраняют собственную настройку, а активные часы, режим энергосбережения и пороги заряда по-прежнему действуют.</string>
@@ -440,7 +448,9 @@
     <string name="settings_resume_on_boot_title">Возобновлять после перезагрузки</string>
     <string name="settings_resume_on_boot_description">После перезагрузки возобновлять защиту. В активные часы уведомление попросит касания: Android не позволяет приложениям самим запускаться в фоне. Вне их защита возобновится сама в начале активных часов или тогда попросит касания, если Fauxx нельзя ставить будильники.</string>
     <string name="settings_load_images_title">Загружать изображения на синтетических страницах</string>
-    <string name="settings_load_images_description">Вкл.: страницы загружают изображения, как настоящий браузер, поэтому пиксели отслеживания срабатывают, а каждое посещение выглядит для сайта обычным. Выкл.: изображения пропускаются, что сильно экономит трафик, ведь изображения составляют большую часть объёма страницы, но браузер, который никогда не загружает изображения, выглядит необычно, а трекеры на основе пикселей никогда не регистрируют посещение.</string>
+    <string name="settings_load_images_description">Вкл.: страницы загружают изображения, как настоящий браузер, поэтому пиксели отслеживания срабатывают, а каждое посещение выглядит для сайта обычным. Выкл.: изображения пропускаются, что экономит примерно треть трафика, но браузер, который никогда не загружает изображения, выглядит необычно, а трекеры на основе пикселей никогда не регистрируют посещение.</string>
+    <string name="settings_load_images_mobile_title">Загружать изображения и на мобильных данных</string>
+    <string name="settings_load_images_mobile_description">Выкл.: изображения загружаются только по Wi-Fi. Вкл.: Fauxx расходует примерно в полтора раза больше мобильных данных.</string>
     <string name="settings_page_rendering_title">Отрисовывать страницы как на экране</string>
     <string name="settings_page_rendering_description">Страницы, которые загружает Fauxx, отрисовываются вне экрана так же, как телефон отрисовал бы их на экране, чтобы сайт не мог понять, что на него никто не смотрит. Это расходует больше заряда, особенно на страницах с анимацией или видео. «Только поиск» отрисовывает только поисковые сеансы; «Выкл.» не отрисовывает ничего.</string>
     <string name="settings_page_rendering_all">Все страницы</string>
@@ -617,6 +627,10 @@
     <string name="dashboard_network_blocked_explainer">Подключение есть, но Android не даёт Fauxx пользоваться сетью в фоне. Разреши для Fauxx неограниченное использование батареи и фоновые данные (Настройки > Приложения > Fauxx). Fauxx продолжит сам, когда доступ вернётся.</string>
     <string name="dashboard_engine_state_paused_battery">Батарея ниже порога</string>
     <string name="dashboard_engine_state_paused_battery_saver">Включён режим энергосбережения</string>
+    <string name="dashboard_engine_state_paused_mobile_data_limit">Дневной лимит мобильных данных исчерпан</string>
+    <string name="dashboard_mobile_data_limit_explainer">Fauxx продолжит, как только появится Wi-Fi, или завтра. Лимит можно изменить в настройках.</string>
+    <string name="dashboard_mobile_data_today">Мобильные данные сегодня: %1$s из %2$s</string>
+    <string name="dashboard_mobile_data_today_no_limit">Мобильные данные сегодня: %1$s</string>
     <string name="dashboard_engine_state_paused_rate_limit">Достигнут часовой лимит</string>
     <string name="dashboard_engine_state_paused_quiet_hours">Вне активных часов</string>
     <string name="dashboard_engine_state_stopped">Движок остановлен</string>
@@ -624,6 +638,8 @@
     <string name="dashboard_engine_state_restarting_at">Перезапуск в %1$s</string>
     <string name="dashboard_engine_state_paused_until">Пауза, возобновится в %1$s</string>
     <string name="dashboard_action_use_mobile_data">Использовать мобильные данные</string>
+    <string name="dashboard_use_mobile_data_cost">Расходует около %1$s в час и останавливается на %2$s в день. И то и другое можно изменить в настройках.</string>
+    <string name="dashboard_use_mobile_data_cost_no_limit">Расходует около %1$s в час, без дневного лимита. И то и другое можно изменить в настройках.</string>
     <string name="dashboard_category_distribution_title">РАСПРЕДЕЛЕНИЕ КАТЕГОРИЙ</string>
     <string name="dashboard_category_other">Другое</string>
     <string name="dashboard_chart_legend_entry">%1$s %2$d%%</string>

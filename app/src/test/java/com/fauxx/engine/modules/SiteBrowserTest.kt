@@ -7,12 +7,14 @@ import com.fauxx.data.crawllist.DomainBlocklist
 import com.fauxx.data.crawllist.SitePopularity
 import com.fauxx.data.model.PoisonProfile
 import com.fauxx.data.querybank.QueryBlocklist
+import com.fauxx.engine.MobileDataMeter
 import com.fauxx.engine.PoisonProfileRepository
 import com.fauxx.engine.scheduling.SessionHabits
 import com.fauxx.engine.scheduling.SessionHabitsSource
 import com.fauxx.engine.webview.PhantomWebViewPool
 import com.fauxx.locale.LocaleManager
 import com.fauxx.locale.SupportedLocale
+import com.fauxx.support.FakeMobileDataMeter
 import com.fauxx.util.Clock
 import com.google.gson.Gson
 import io.mockk.every
@@ -106,7 +108,9 @@ class SiteBrowserTest {
     /** A persona that always browses on, as far as the tier allows. */
     private val habits = SessionHabitsSource { SessionHabits.DEFAULT.copy(browseChance = 1.0, browseMean = 50.0) }
 
-    private fun browser() = SiteBrowser(pool, crawlListManager, blocklist, queryBlocklist, profileRepo, habits, clock, Random(7))
+    private fun browser(mobileData: MobileDataMeter = MobileDataMeter.NONE) = SiteBrowser(
+        pool, crawlListManager, blocklist, queryBlocklist, profileRepo, habits, clock, Random(7), mobileData,
+    )
 
     @Before
     fun setUp() {
@@ -153,6 +157,24 @@ class SiteBrowserTest {
 
         assertEquals(0, browser().browseOn(webView, sinceLoadMs = 10_000))
         assertTrue(clicked.isEmpty())
+    }
+
+    @Test
+    fun `browsing on stops at the page that uses up the day's mobile data`() = scope.runTest {
+        // One visit can be several pages of a few megabytes, so a small limit cannot wait for the
+        // engine's check after the whole visit (#432).
+        val pages = (0..4).map { "https://news.example.com/world/story-$it" }
+        current = pages[0]
+        pages.zipWithNext().forEach { (page, next) -> site[page] = listOf(next to "Next story") }
+        val meter = FakeMobileDataMeter(used = 99 * MobileDataMeter.BYTES_PER_MB)
+        every { pool.clearLoadError(any()) } answers { meter.used += 2 * MobileDataMeter.BYTES_PER_MB }
+
+        assertEquals("the default limit is 100 MB", 1, browser(meter).browseOn(webView, sinceLoadMs = 10_000))
+
+        clicked.clear()
+        current = pages[0]
+        meter.onMobileData = false
+        assertTrue("not on Wi-Fi", browser(meter).browseOn(webView, sinceLoadMs = 10_000) > 1)
     }
 
     @Test

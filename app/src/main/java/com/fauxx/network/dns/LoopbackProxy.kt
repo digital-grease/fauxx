@@ -266,6 +266,7 @@ class LoopbackProxy(
                 lastActivity.set(System.nanoTime())
                 to.write(buffer, 0, n)
                 to.flush()
+                LoopbackTraffic.relayed(n)
             }
         } catch (_: IOException) {
             // Closed from either side; both ends are torn down below.

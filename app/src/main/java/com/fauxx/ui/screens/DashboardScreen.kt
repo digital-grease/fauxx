@@ -72,6 +72,7 @@ import com.fauxx.ui.components.ScreenHeader
 import com.fauxx.data.model.IntensityLevel
 import com.fauxx.data.querybank.CategoryPool
 import com.fauxx.engine.EngineState
+import com.fauxx.engine.MobileDataEstimate
 import com.fauxx.engine.webview.WebViewUpdateHint
 import com.fauxx.engine.webview.WebViewUpdateRoute
 import com.fauxx.service.PendingResume
@@ -370,7 +371,13 @@ fun DashboardScreen(
             // being Off; with a tier already set, PAUSED_WIFI means "no network at all"
             // and the button could only downgrade the user's chosen tier (issue #62).
             showUseMobileData = uiState.mobileIntensity == null,
-            chargingBoost = uiState.chargingBoost
+            chargingBoost = uiState.chargingBoost,
+            mobileData = MobileDataLine(
+                usedToday = uiState.mobileDataToday,
+                limitMb = uiState.mobileDataLimitMb,
+                levelOn = uiState.mobileIntensity != null,
+                images = uiState.imagesOnMobile,
+            )
         )
 
         // Action counters
@@ -418,15 +425,26 @@ fun DashboardScreen(
     }
 }
 
+/** What the protection card says about mobile data (#432). */
+internal data class MobileDataLine(
+    val usedToday: Long = 0L,
+    val limitMb: Int? = null,
+    /** Whether a mobile level is chosen; with it Off and nothing used there is nothing to say. */
+    val levelOn: Boolean = false,
+    val images: Boolean = false,
+)
+
+/** The dashboard's status card. Internal so tests can render it alone. */
 @Composable
-private fun ProtectionCard(
+internal fun ProtectionCard(
     enabled: Boolean,
     engineState: EngineState,
     pendingResume: PendingResume?,
     onToggle: (Boolean) -> Unit,
     onUseMobileData: () -> Unit,
     showUseMobileData: Boolean,
-    chargingBoost: IntensityLevel? = null
+    chargingBoost: IntensityLevel? = null,
+    mobileData: MobileDataLine = MobileDataLine()
 ) {
     // Once the engine resigns (quiet hours, a long pause) it is destroyed and reads STOPPED, so
     // the recorded pending resume stands in for the pause it resigned in (#346).
@@ -483,6 +501,16 @@ private fun ProtectionCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (enabled && (mobileData.levelOn || mobileData.usedToday > 0)) {
+                        val used = dataSize(mobileData.usedToday)
+                        Text(
+                            text = mobileData.limitMb?.let {
+                                stringResource(R.string.dashboard_mobile_data_today, used, limitSize(it))
+                            } ?: stringResource(R.string.dashboard_mobile_data_today_no_limit, used),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     // Why the pace changed (issue #316). Only while running at a rate: during any
                     // pause the boost does nothing, and the line above names the pause.
                     if (enabled && chargingBoost != null &&
@@ -523,6 +551,15 @@ private fun ProtectionCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            // What ends the daily limit's pause, and where the limit is (#432).
+            if (shownState == EngineState.PAUSED_MOBILE_DATA_LIMIT) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.dashboard_mobile_data_limit_explainer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             // The same one-tap opt-in resolves both pauses: each is "this network has no
             // budget", and the mobile tier is the budget that governs them (issues #38, #288).
             // Not once the engine has resigned: its resume waits on the network constraint it
@@ -537,6 +574,15 @@ private fun ProtectionCard(
                 ) {
                     Text(stringResource(R.string.dashboard_action_use_mobile_data))
                 }
+                // The button chooses Low (see DashboardViewModel.enableMobileData): say what it costs.
+                val perHour = dataSize(MobileDataEstimate.bytesPerHour(IntensityLevel.LOW, mobileData.images))
+                Text(
+                    text = mobileData.limitMb?.let {
+                        stringResource(R.string.dashboard_use_mobile_data_cost, perHour, limitSize(it))
+                    } ?: stringResource(R.string.dashboard_use_mobile_data_cost_no_limit, perHour),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -555,6 +601,8 @@ private fun engineStateLabel(state: EngineState): String =
         EngineState.PAUSED_BATTERY -> stringResource(R.string.dashboard_engine_state_paused_battery)
         EngineState.PAUSED_BATTERY_SAVER ->
             stringResource(R.string.dashboard_engine_state_paused_battery_saver)
+        EngineState.PAUSED_MOBILE_DATA_LIMIT ->
+            stringResource(R.string.dashboard_engine_state_paused_mobile_data_limit)
         EngineState.PAUSED_RATE_LIMIT -> stringResource(R.string.dashboard_engine_state_paused_rate_limit)
         EngineState.PAUSED_QUIET_HOURS -> stringResource(R.string.dashboard_engine_state_paused_quiet_hours)
         EngineState.STOPPED -> stringResource(R.string.dashboard_engine_state_stopped)

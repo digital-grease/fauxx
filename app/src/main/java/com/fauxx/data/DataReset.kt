@@ -8,6 +8,7 @@ import com.fauxx.data.custompool.CustomPoolRepository
 import com.fauxx.data.db.ActionLogDao
 import com.fauxx.data.model.PoisonProfile
 import com.fauxx.data.querybank.MarkovQueryGenerator
+import com.fauxx.engine.MobileDataMeter
 import com.fauxx.engine.PoisonEngine
 import com.fauxx.engine.PoisonProfileRepository
 import com.fauxx.engine.scheduling.CircadianObserver
@@ -83,6 +84,7 @@ class DataReset internal constructor(
     private val sealedChannel: SealedChannel,
     private val personaJars: PersonaJarStore,
     private val syncSettings: SyncSettings,
+    private val mobileData: MobileDataMeter,
     private val serviceControl: ServiceControl,
     private val webViewData: WebViewData,
     private val main: CoroutineDispatcher,
@@ -112,11 +114,12 @@ class DataReset internal constructor(
         sealedChannel: SealedChannel,
         personaJars: PersonaJarStore,
         syncSettings: SyncSettings,
+        mobileData: MobileDataMeter,
     ) : this(
         poisonEngine, resumeScheduler, profileRepo, actionLogDao, demographicDao, platformDao,
         profileSnapshotDao, personaHistoryDao, personaLayer, targetingEngine, customPool,
         circadianObserver, crawlHealth, encryptedFileTree, markovGenerator, pairedPeers,
-        syncedPersonas, sealedChannel, personaJars, syncSettings,
+        syncedPersonas, sealedChannel, personaJars, syncSettings, mobileData,
         ServiceControl.Android(context), WebViewData.Android(context, personaJars), Dispatchers.Main, Dispatchers.IO,
     )
 
@@ -151,6 +154,8 @@ class DataReset internal constructor(
         step("daily rhythm") { circadianObserver.clear() }
         // Which crawl pages kept failing (#353): a record of visits, however impersonal.
         step("crawl health") { crawlHealth.clear() }
+        // Today's mobile data (#432).
+        step("mobile data count") { mobileData.clear() }
         // The recoverable trail: encrypted log files (up to 48h of query/persona text) and the
         // Markov model trained from custom interests.
         step("encrypted logs") { encryptedFileTree.clearLogs() }

@@ -11,6 +11,7 @@ import com.fauxx.data.querybank.GrammarQueryGenerator
 import com.fauxx.data.querybank.QueryBankManager
 import com.fauxx.data.querybank.QueryBlocklist
 import com.fauxx.data.querybank.SearchRefinements
+import com.fauxx.engine.MobileDataMeter
 import com.fauxx.engine.PoisonProfileRepository
 import com.fauxx.locale.LocaleManager
 import com.fauxx.locale.SupportedLocale
@@ -226,7 +227,12 @@ class SearchPoisonModule @Inject constructor(
     private val searchHabits: SearchHabitsSource = SearchHabitsSource.NONE,
     // #322: browses on within a clicked result's site.
     private val siteBrowsing: SiteBrowsing = SiteBrowsing.NONE,
+    // #432: a session ends where the day's mobile data does.
+    private val mobileData: MobileDataMeter = MobileDataMeter.NONE,
 ) : Module {
+
+    private fun mobileDataUsedUp(): Boolean =
+        mobileData.onMobileData && mobileData.isUsedUp(profileRepo.getProfile().mobileDataLimitMb)
 
     override suspend fun start() {
         Timber.d("SearchPoisonModule started")
@@ -428,7 +434,7 @@ class SearchPoisonModule @Inject constructor(
 
                     var botChecked = false
                     for (refinement in refinements) {
-                        if (clock.currentTimeMillis() > deadline) break
+                        if (clock.currentTimeMillis() > deadline || mobileDataUsedUp()) break
                         // Final safety gate on EVERY query in the chain. A blocked
                         // refinement is skipped (its goal already passed); query text is
                         // never logged from this path.
@@ -483,7 +489,7 @@ class SearchPoisonModule @Inject constructor(
                             },
                         )
                         for (link in links) {
-                            if (clock.currentTimeMillis() > deadline) break
+                            if (clock.currentTimeMillis() > deadline || mobileDataUsedUp()) break
                             webViewPool.allowFromResults(webView, link)
                             if (clickResultLink(webView, link)) {
                                 linksFollowed++
