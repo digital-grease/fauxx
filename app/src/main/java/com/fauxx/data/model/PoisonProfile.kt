@@ -44,7 +44,12 @@ import com.fauxx.ui.theme.ThemeMode
  *   Android 14+ for our FGS types.
  * @property loadImages When true, synthetic page loads fetch images like a real browser, so
  *   `<img>` tracking pixels fire and a page view looks normal to the server. Off by default
- *   because images are most of a page's bytes, which matters on metered connections.
+ *   because they cost data: a page averaged 2.65 MB with images and 1.64 MB without (#432).
+ * @property loadImagesOnMobile Whether [loadImages] also applies on mobile data and metered Wi-Fi.
+ *   Off by default: images load on unmetered Wi-Fi only (#432).
+ * @property mobileDataLimitMb Most mobile data (and metered Wi-Fi) Fauxx may use in a day, in
+ *   megabytes of 1,000,000 bytes, or null for no limit (#432). Once it is used up the engine pauses on
+ *   those networks until the next day. Checked between actions, so the last one can run a little over.
  * @property pageRendering Which synthetic pages are drawn as if on screen (#322), at a battery
  *   cost; see [PageRendering]. Every page by default.
  * @property dnsMode Resolver for Fauxx's own synthetic traffic (#227). Device-local, never synced.
@@ -104,6 +109,8 @@ data class PoisonProfile(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val resumeOnBoot: Boolean = true,
     val loadImages: Boolean = false,
+    val loadImagesOnMobile: Boolean = false,
+    val mobileDataLimitMb: Int? = DEFAULT_MOBILE_DATA_LIMIT_MB,
     val pageRendering: PageRendering = PageRendering.ALL_PAGES,
     val dnsMode: DnsMode = DnsMode.SYSTEM,
     val dohProvider: String = "quad9",
@@ -117,6 +124,12 @@ data class PoisonProfile(
     val dnsStrict: Boolean = false,
     val excludedSearchEngines: Set<String> = emptySet()
 )
+
+/** The daily mobile data limit until the user picks one (#432): at most about 3 GB a month. */
+const val DEFAULT_MOBILE_DATA_LIMIT_MB = 100
+
+/** The daily mobile data limits offered in Settings, in megabytes; "No limit" comes after them. */
+val MOBILE_DATA_LIMITS_MB = listOf(10, 25, 50, 100, 250, 500)
 
 /**
  * Floor on how many search engines can stay active (issue #281). A persona searches mostly on

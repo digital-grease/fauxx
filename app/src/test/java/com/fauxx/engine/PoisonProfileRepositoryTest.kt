@@ -107,6 +107,8 @@ class PoisonProfileRepositoryTest {
             themeMode = ThemeMode.DARK,                      // default SYSTEM
             resumeOnBoot = false,                            // default true
             loadImages = true,                               // default false
+            loadImagesOnMobile = true,                       // default false
+            mobileDataLimitMb = 250,                         // default 100
             pageRendering = com.fauxx.data.model.PageRendering.SEARCH_ONLY, // default ALL_PAGES
             pauseOnBatterySaver = true,                      // default false
             dnsMode = com.fauxx.data.model.DnsMode.DOH,      // default SYSTEM
@@ -124,6 +126,15 @@ class PoisonProfileRepositoryTest {
         runBlocking { repo.saveProfile(input) }
 
         assertEquals(input, readBack())
+    }
+
+    @Test
+    fun `no mobile data limit survives the round trip, and is not the unset default`() {
+        // An update finds no stored limit and gets the default one (#432); a user who chose "No
+        // limit" must keep it.
+        assertEquals(com.fauxx.data.model.DEFAULT_MOBILE_DATA_LIMIT_MB, readBack().mobileDataLimitMb)
+        runBlocking { repo.saveProfile(PoisonProfile(mobileDataLimitMb = null)) }
+        assertNull(readBack().mobileDataLimitMb)
     }
 
     @Test

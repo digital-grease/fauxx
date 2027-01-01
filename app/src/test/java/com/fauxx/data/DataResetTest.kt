@@ -72,13 +72,14 @@ class DataResetTest {
     private val sealedChannel: SealedChannel = mockk(relaxed = true)
     private val jars: PersonaJarStore = mockk(relaxed = true)
     private val syncSettings: com.fauxx.sync.SyncSettings = mockk(relaxed = true)
+    private val mobileData: com.fauxx.engine.MobileDataMeter = mockk(relaxed = true)
     private val services: DataReset.ServiceControl = mockk(relaxed = true)
     private val webViewData: DataReset.WebViewData = mockk(relaxed = true)
 
     private fun reset() = DataReset(
         engine, resumeScheduler, profileRepo, actionLogDao, demographicDao, platformDao, snapshotDao,
         historyDao, personaLayer, targetingEngine, customPool, circadian, crawlHealth, fileTree, markov,
-        pairedPeers, syncedPersonas, sealedChannel, jars, syncSettings, services, webViewData,
+        pairedPeers, syncedPersonas, sealedChannel, jars, syncSettings, mobileData, services, webViewData,
         main = Dispatchers.Unconfined, io = Dispatchers.Unconfined,
     )
 
@@ -97,6 +98,12 @@ class DataResetTest {
             fileTree.flush()
             webViewData.restartApp()
         }
+    }
+
+    @Test
+    fun `the mobile data count goes too`() = runBlocking {
+        reset().resetAll().join()
+        io.mockk.coVerify { mobileData.clear() }
     }
 
     @Test

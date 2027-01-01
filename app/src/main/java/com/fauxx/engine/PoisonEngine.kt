@@ -98,6 +98,10 @@ enum class EngineState {
     PAUSED_BATTERY_SAVER,
     PAUSED_RATE_LIMIT,
     PAUSED_QUIET_HOURS,
+    /** Running but paused because Fauxx has used its mobile data for today (#432) and is still on
+     *  mobile data or metered Wi-Fi. Never resigns: it ends on unmetered Wi-Fi or the next day,
+     *  whichever comes first, and a resume can only be set for one of them. */
+    PAUSED_MOBILE_DATA_LIMIT,
     /** Not started or stopped. */
     STOPPED
 }
@@ -205,6 +209,12 @@ private const val LOOP_FAILURE_RESUME_DELAY_MS = 60_000L
 private const val BATTERY_SAVER_RECHECK_MS = 60_000L
 
 /**
+ * Longest wait between re-checks while paused for the daily mobile data limit (#432), which decides
+ * how soon a raised limit is noticed. A network change and the next day end the wait by themselves.
+ */
+private const val MOBILE_DATA_LIMIT_RECHECK_MS = 15_000L
+
+/**
  * Battery-level floor used when no stored preference exists at all. Mirrors the
  * [PoisonProfile.batteryThresholdBattery] / [PoisonProfile.batteryThresholdCharging] defaults, and
  * is the last-resort fallback in the pre-#216 migration path.
@@ -287,6 +297,11 @@ class PoisonEngine @Inject constructor(
      * tests need not stand one up.
      */
     private val trackerWatch: TrackerWatch = TrackerWatch.NONE,
+    /**
+     * Counts the day's mobile data for the daily limit (#432). Defaults to a no-op so engine tests
+     * need not stand one up.
+     */
+    private val mobileData: MobileDataMeter = MobileDataMeter.NONE,
 ) {
     /**
      * Backstop for an uncaught exception in a direct child of [scope] (issue #197). A
@@ -408,6 +423,12 @@ class PoisonEngine @Inject constructor(
      */
     val rateConditions: StateFlow<RateConditions> = _rateConditions.asStateFlow()
 
+    /** Record the network in use. Everything but unmetered Wi-Fi counts as mobile data (#432). */
+    private fun setTransport(transport: NetworkTransport) {
+        cachedTransport.set(transport)
+        mobileData.networkChanged(transport != NetworkTransport.WIFI)
+    }
+
     /** Record a charging state, waking any wait that watches for a change (#316). */
     private fun setCharging(charging: Boolean) {
         if (cachedIsCharging.getAndSet(charging) != charging) chargingChanges.value++
@@ -435,7 +456,7 @@ class PoisonEngine @Inject constructor(
         powerSave: Boolean? = null,
         networkBlocked: Boolean? = null,
     ) {
-        transport?.let { cachedTransport.set(it); networkChanges.value++ }
+        transport?.let { setTransport(it); networkChanges.value++ }
         networkBlocked?.let { cachedNetworkBlocked.set(it); networkChanges.value++ }
         batteryLevel?.let { cachedBatteryLevel.set(it) }
         charging?.let { setCharging(it) }
@@ -495,7 +516,7 @@ class PoisonEngine @Inject constructor(
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-            cachedTransport.set(classifyTransport(caps, lookupUnderlyingCaps()))
+            setTransport(classifyTransport(caps, lookupUnderlyingCaps()))
             networkChanges.value++
             refreshRateConditions()
         }
@@ -508,7 +529,7 @@ class PoisonEngine @Inject constructor(
         }
 
         override fun onLost(network: Network) {
-            cachedTransport.set(NetworkTransport.NONE)
+            setTransport(NetworkTransport.NONE)
             cachedNetworkBlocked.set(false)
             networkChanges.value++
             refreshRateConditions()
@@ -665,6 +686,7 @@ class PoisonEngine @Inject constructor(
             try { actionLogDao.countSince(dayStart).first() } catch (_: Exception) { 0 }
         )
         startPacing(savedProfile)
+        mobileData.startRun()
         _engineState.value = EngineState.ACTIVE
         Timber.i("PoisonEngine started (layers: L1=${savedProfile.layer1Enabled}, L2=${savedProfile.layer2Enabled}, L3=${savedProfile.layer3Enabled}, adversarialAlloc=${savedProfile.adversarialAllocationEnabled})")
         // Fail-closed: if blocklist couldn't load, permanently circuit-break all
@@ -748,6 +770,7 @@ class PoisonEngine @Inject constructor(
         _engineState.value = EngineState.STOPPED
         onLongPause = null
         onActive = null
+        mobileData.endRun()
         unregisterConstraintReceivers()
         val modules = allModules
         // Chained: a new session joins only the latest teardown, so each one first waits for the
@@ -783,6 +806,7 @@ class PoisonEngine @Inject constructor(
         _engineState.value = EngineState.STOPPED
         onLongPause = null
         onActive = null
+        mobileData.endRun()
         unregisterConstraintReceivers()
         val modules = allModules
         val previous = teardownJob
@@ -828,7 +852,7 @@ class PoisonEngine @Inject constructor(
             setCharging(batteryIntent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
         }
         // Seed network transport state
-        cachedTransport.set(checkTransportNow())
+        setTransport(checkTransportNow())
         cachedNetworkBlocked.set(false)
 
         // Register ongoing receivers. Battery still uses a broadcast; connectivity uses
@@ -906,10 +930,12 @@ class PoisonEngine @Inject constructor(
                     // A Battery Saver pause counts as running for this clock: it never resigns, and
                     // if its hours counted, the first brief network or battery blip after it would
                     // resign at once instead of after 30 minutes (#313). A blocked-network pause
-                    // never resigns either, so the same goes for it (#335).
+                    // never resigns either, so the same goes for it (#335), nor does the daily
+                    // mobile data limit (#432).
                     if (lastPauseState == EngineState.ACTIVE ||
                         lastPauseState == EngineState.PAUSED_BATTERY_SAVER ||
-                        lastPauseState == EngineState.PAUSED_NETWORK_BLOCKED
+                        lastPauseState == EngineState.PAUSED_NETWORK_BLOCKED ||
+                        lastPauseState == EngineState.PAUSED_MOBILE_DATA_LIMIT
                     ) {
                         pauseEnteredAtElapsedMs = clock.elapsedRealtime()
                     }
@@ -963,6 +989,9 @@ class PoisonEngine @Inject constructor(
                         // No change seen: re-read it anyway, in case a broadcast was missed (the
                         // system does not resend it) or an OEM build never sends one.
                         ?: run { cachedPowerSave.value = isPowerSaveModeNow() }
+                } else if (constraintState == EngineState.PAUSED_MOBILE_DATA_LIMIT) {
+                    pauseLastWaitMs = MOBILE_DATA_LIMIT_RECHECK_MS
+                    waitForMobileDataAllowance(s, networkSeen)
                 } else if (networkPause) {
                     pauseLastWaitMs = constraintRetryMs
                     // Wake the moment the network changes rather than on the next tick (#335). A
@@ -1352,6 +1381,25 @@ class PoisonEngine @Inject constructor(
         }
     }
 
+    /**
+     * One wait while the day's mobile data is used up (#432): until the network changes, the next
+     * day begins or the allowed hours close, and at most [MOBILE_DATA_LIMIT_RECHECK_MS]. The alarm is
+     * for the last two: with the CPU asleep nothing else would notice them.
+     */
+    private suspend fun waitForMobileDataAllowance(s: Long, networkSeen: Long) {
+        val now = clock.currentTimeMillis()
+        val nextDay = Calendar.getInstance().apply {
+            timeInMillis = localDayStartMs(now)
+            add(Calendar.DAY_OF_MONTH, 1)
+        }.timeInMillis
+        scheduleWakeup(s, clock.elapsedRealtime() + untilCloseOrNow(nextDay - now + CLOSE_GUARD_SLACK_MS))
+        try {
+            awaitChunk(MOBILE_DATA_LIMIT_RECHECK_MS, trustWakeup = true, networkSeen)
+        } finally {
+            if (s == session) runCatching { wakeup.cancel() }
+        }
+    }
+
     private enum class WaitOutcome { ELAPSED, WOKEN, NETWORK_CHANGED, CHARGING_CHANGED }
 
     /**
@@ -1525,6 +1573,8 @@ class PoisonEngine @Inject constructor(
         if (currentProfile.pauseOnBatterySaver && cachedPowerSave.value) {
             return EngineState.PAUSED_BATTERY_SAVER
         }
+        // Never resigns either, so after the pauses that do (#432).
+        if (mobileData.isUsedUp(currentProfile.mobileDataLimitMb)) return EngineState.PAUSED_MOBILE_DATA_LIMIT
         return null
     }
 
@@ -1557,6 +1607,11 @@ class PoisonEngine @Inject constructor(
             EngineState.PAUSED_BATTERY_SAVER -> Timber.i("Paused: Battery Saver is on ($power)")
             EngineState.PAUSED_QUIET_HOURS ->
                 Timber.i("Paused: outside allowed hours (${profile.allowedHoursStart}-${profile.allowedHoursEnd}, $power)")
+            EngineState.PAUSED_MOBILE_DATA_LIMIT ->
+                Timber.i(
+                    "Paused: today's mobile data is used up (${mobileData.usedTodayBytes() / MobileDataMeter.BYTES_PER_MB} of " +
+                        "${profile.mobileDataLimitMb} MB, transport=${cachedTransport.get()}, $power)"
+                )
             else -> { /* ACTIVE / PAUSED_RATE_LIMIT / STOPPED log via their own paths */ }
         }
     }
@@ -1662,6 +1717,9 @@ class PoisonEngine @Inject constructor(
      * - [EngineState.PAUSED_NETWORK_BLOCKED]: never resign (#335). The network is up, so a
      *   network constraint would be met at once and the engine would resign, restart and block
      *   again; the loop resumes on the network callback instead.
+     * - [EngineState.PAUSED_MOBILE_DATA_LIMIT]: never resign (#432). It ends on unmetered Wi-Fi or
+     *   the next day, and a resume can only wait for one of them. Waiting costs nothing while the
+     *   phone sleeps, and the end of the allowed hours still releases the service.
      */
     @VisibleForTesting
     internal fun decidePauseAction(
@@ -1700,6 +1758,7 @@ class PoisonEngine @Inject constructor(
                 else PauseDecision.Continue
             EngineState.PAUSED_BATTERY_SAVER -> PauseDecision.Continue
             EngineState.PAUSED_NETWORK_BLOCKED -> PauseDecision.Continue
+            EngineState.PAUSED_MOBILE_DATA_LIMIT -> PauseDecision.Continue
             else -> PauseDecision.Continue
         }
     }
@@ -1925,6 +1984,8 @@ class PoisonProfileRepository @Inject constructor(
         prefs[com.fauxx.di.PreferenceKeys.THEME_MODE] = p.themeMode.name
         prefs[com.fauxx.di.PreferenceKeys.RESUME_ON_BOOT] = p.resumeOnBoot
         prefs[com.fauxx.di.PreferenceKeys.LOAD_IMAGES] = p.loadImages
+        prefs[com.fauxx.di.PreferenceKeys.LOAD_IMAGES_ON_MOBILE] = p.loadImagesOnMobile
+        prefs[com.fauxx.di.PreferenceKeys.MOBILE_DATA_LIMIT_MB] = p.mobileDataLimitMb ?: NO_MOBILE_DATA_LIMIT
         prefs[com.fauxx.di.PreferenceKeys.PAGE_RENDERING] = p.pageRendering.name
         prefs[com.fauxx.di.PreferenceKeys.PAUSE_ON_BATTERY_SAVER] = p.pauseOnBatterySaver
         prefs[com.fauxx.di.PreferenceKeys.DNS_MODE] = p.dnsMode.name
@@ -2007,6 +2068,12 @@ class PoisonProfileRepository @Inject constructor(
             }.getOrDefault(com.fauxx.ui.theme.ThemeMode.SYSTEM),
             resumeOnBoot = prefs[com.fauxx.di.PreferenceKeys.RESUME_ON_BOOT] ?: true,
             loadImages = prefs[com.fauxx.di.PreferenceKeys.LOAD_IMAGES] ?: false,
+            loadImagesOnMobile = prefs[com.fauxx.di.PreferenceKeys.LOAD_IMAGES_ON_MOBILE] ?: false,
+            mobileDataLimitMb = when (val mb = prefs[com.fauxx.di.PreferenceKeys.MOBILE_DATA_LIMIT_MB]) {
+                null -> com.fauxx.data.model.DEFAULT_MOBILE_DATA_LIMIT_MB
+                NO_MOBILE_DATA_LIMIT -> null
+                else -> mb
+            },
             pageRendering = runCatching {
                 com.fauxx.data.model.PageRendering.valueOf(
                     prefs[com.fauxx.di.PreferenceKeys.PAGE_RENDERING]
@@ -2081,5 +2148,8 @@ class PoisonProfileRepository @Inject constructor(
 
         /** Stored sentinel for "no charging boost" in the CHARGING_INTENSITY pref (#316). */
         const val CHARGING_INTENSITY_OFF = "OFF"
+
+        /** Stored value for "no limit" in the MOBILE_DATA_LIMIT_MB pref (#432). */
+        const val NO_MOBILE_DATA_LIMIT = 0
     }
 }

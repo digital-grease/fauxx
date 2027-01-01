@@ -12,6 +12,7 @@ import com.fauxx.service.EngineRecheck
 import com.fauxx.ui.viewmodels.RECHECK_AFTER_MS
 import com.fauxx.logging.EncryptedFileTree
 import com.fauxx.support.MainDispatcherRule
+import com.fauxx.ui.viewmodels.SettingsUiState
 import com.fauxx.ui.viewmodels.SettingsViewModel
 import io.mockk.coVerify
 import io.mockk.every
@@ -91,6 +92,29 @@ class SettingsViewModelTest {
         vm.setIntensity(IntensityLevel.HIGH)
         advanceTimeBy(RECHECK_AFTER_MS * 2)
         coVerify(exactly = 0) { engineRecheck.startIfResigned() }
+    }
+
+    // --- #432 mobile data ---
+
+    @Test
+    fun `the mobile data limit and images on mobile data are saved with the profile`() = runTest {
+        val vm = viewModel()
+        vm.setMobileDataLimitMb(null)
+        vm.setLoadImagesOnMobile(true)
+        advanceUntilIdle()
+        val saved = mutableListOf<(com.fauxx.data.model.PoisonProfile) -> com.fauxx.data.model.PoisonProfile>()
+        coVerify { profileRepo.updateProfile(capture(saved)) }
+        val profile = saved.last()(com.fauxx.data.model.PoisonProfile())
+        assertEquals(null, profile.mobileDataLimitMb)
+        assertEquals(true, profile.loadImagesOnMobile)
+    }
+
+    @Test
+    fun `active hours a day count across midnight, and the same hour twice is all day`() {
+        assertEquals(16, SettingsUiState(allowedHoursStart = 7, allowedHoursEnd = 23).activeHoursPerDay)
+        assertEquals(22, SettingsUiState(allowedHoursStart = 6, allowedHoursEnd = 4).activeHoursPerDay)
+        assertEquals(24, SettingsUiState(allowedHoursStart = 0, allowedHoursEnd = 0).activeHoursPerDay)
+        assertEquals(24, SettingsUiState(allowedHoursStart = 0, allowedHoursEnd = 24).activeHoursPerDay)
     }
 
     // --- #227 custom DNS ---

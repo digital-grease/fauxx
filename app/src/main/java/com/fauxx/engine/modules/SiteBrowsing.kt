@@ -5,6 +5,7 @@ import com.fauxx.data.crawllist.CrawlListManager
 import com.fauxx.data.crawllist.DomainBlocklist
 import com.fauxx.data.crawllist.SensitivePurchases
 import com.fauxx.data.querybank.QueryBlocklist
+import com.fauxx.engine.MobileDataMeter
 import com.fauxx.engine.PoisonProfileRepository
 import com.fauxx.engine.scheduling.SessionHabitsSource
 import com.fauxx.engine.webview.PhantomWebViewPool
@@ -80,6 +81,7 @@ class SiteBrowser @Inject constructor(
     private val habits: SessionHabitsSource,
     private val clock: Clock,
     private val random: Random,
+    private val mobileData: MobileDataMeter = MobileDataMeter.NONE,
 ) : SiteBrowsing {
 
     override suspend fun browseOn(webView: WebView, sinceLoadMs: Long, deadlineMs: Long): Int {
@@ -101,6 +103,8 @@ class SiteBrowser @Inject constructor(
         var lastLoadAt = clock.currentTimeMillis() - sinceLoadMs
         var followed = 0
         while (followed < pages) {
+            // The day's mobile data ran out on the page before (#432).
+            if (mobileData.isUsedUp(profile.mobileDataLimitMb)) break
             val pageUrl = withContext(Dispatchers.Main) { webView.url } ?: break
             // A redirect took the visit to another site, whose links nothing vetted.
             if (SameSiteLinks.hostOf(pageUrl) != startHost) break

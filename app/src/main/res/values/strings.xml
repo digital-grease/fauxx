@@ -20,6 +20,7 @@
     <string name="notification_paused_metered_wifi">Paused — this Wi-Fi is metered</string>
     <string name="notification_paused_network_blocked">Paused: Android is restricting Fauxx\'s background network</string>
     <string name="notification_paused_battery_saver">Paused — Battery Saver is on</string>
+    <string name="notification_paused_mobile_data_limit">Paused: today\'s mobile data limit reached</string>
     <string name="notification_paused_quiet_hours">Paused — outside active hours</string>
     <string name="sync_notification_channel_name">LAN sync</string>
     <string name="sync_notification_channel_desc">Active while syncing decoy personas with paired devices on your local network</string>
@@ -351,6 +352,13 @@
     <string name="settings_mobile_intensity_title">Mobile data intensity</string>
     <string name="settings_intensity_off">Off</string>
     <string name="settings_mobile_intensity_off_description">Paused on mobile data</string>
+    <string name="settings_mobile_data_estimate">About %1$s of mobile data an hour, more on some phones</string>
+    <string name="settings_mobile_data_limit_title">Daily mobile data limit</string>
+    <string name="settings_mobile_data_limit_none">No limit</string>
+    <string name="settings_mobile_data_limit_description">At this limit Fauxx stops until tomorrow, or until you are on Wi-Fi. It can run over by a page or two. Metered Wi-Fi counts too. At most about %1$s a month.</string>
+    <string name="settings_mobile_data_limit_none_description">Nothing stops Fauxx. A whole day on mobile data could use about %1$s.</string>
+    <string name="settings_mobile_data_used_today">Used today: %1$s</string>
+    <string name="settings_mobile_data_uncounted">This phone does not report how much data Fauxx uses, so a limit cannot work here.</string>
     <string name="settings_charging_intensity_title">Wi-Fi intensity while charging</string>
     <string name="settings_charging_intensity_off_description">Off: the Wi-Fi intensity applies while charging too</string>
     <string name="settings_charging_intensity_description">Used while the phone is plugged in on unmetered Wi-Fi. Mobile data and metered Wi-Fi keep their own setting, and active hours, Battery Saver and the battery limits still apply.</string>
@@ -358,7 +366,9 @@
     <string name="settings_resume_on_boot_title">Resume after reboot</string>
     <string name="settings_resume_on_boot_description">After a reboot, resume protection. During your active hours a notification asks for a tap, because Android does not let apps start themselves in the background. Outside them, protection resumes by itself when your active hours begin, or asks for a tap then if Fauxx may not set alarms.</string>
     <string name="settings_load_images_title">Load images on synthetic pages</string>
-    <string name="settings_load_images_description">On: pages load images like a real browser, so tracking pixels fire and each visit looks normal to the site. Off: images are skipped, which saves a lot of data because images are most of a page\'s size, but a browser that never loads images is unusual, and pixel-based trackers never record the visit.</string>
+    <string name="settings_load_images_description">On: pages load images like a real browser, so tracking pixels fire and each visit looks normal to the site. Off: images are skipped, which saves about a third of the data, but a browser that never loads images is unusual, and pixel-based trackers never record the visit.</string>
+    <string name="settings_load_images_mobile_title">Load images on mobile data too</string>
+    <string name="settings_load_images_mobile_description">Off: images load on Wi-Fi only. On: Fauxx uses about one and a half times as much mobile data.</string>
     <string name="settings_page_rendering_title">Draw pages as if on screen</string>
     <string name="settings_page_rendering_description">Pages Fauxx loads are drawn off-screen as a phone would draw them on screen, so a site cannot tell nobody is looking. This uses more battery, mostly on pages with animations or video. “Search only” draws only search sessions, and “Off” draws nothing.</string>
     <string name="settings_page_rendering_all">All pages</string>
@@ -585,6 +595,10 @@
     <string name="dashboard_network_blocked_explainer">You are connected, but Android is blocking Fauxx from using the network in the background. Allow unrestricted battery use and background data for Fauxx (Settings > Apps > Fauxx). Fauxx resumes on its own when access returns.</string>
     <string name="dashboard_engine_state_paused_battery">Battery below threshold</string>
     <string name="dashboard_engine_state_paused_battery_saver">Battery Saver is on</string>
+    <string name="dashboard_engine_state_paused_mobile_data_limit">Today\'s mobile data limit reached</string>
+    <string name="dashboard_mobile_data_limit_explainer">Fauxx carries on as soon as you are on Wi-Fi, or tomorrow. You can change the limit in Settings.</string>
+    <string name="dashboard_mobile_data_today">Mobile data today: %1$s of %2$s</string>
+    <string name="dashboard_mobile_data_today_no_limit">Mobile data today: %1$s</string>
     <string name="dashboard_engine_state_paused_rate_limit">Hourly rate limit reached</string>
     <string name="dashboard_engine_state_paused_quiet_hours">Outside active hours</string>
     <string name="dashboard_engine_state_stopped">Engine stopped</string>
@@ -592,6 +606,8 @@
     <string name="dashboard_engine_state_restarting_at">Restarting at %1$s</string>
     <string name="dashboard_engine_state_paused_until">Paused, back at %1$s</string>
     <string name="dashboard_action_use_mobile_data">Use mobile data</string>
+    <string name="dashboard_use_mobile_data_cost">Uses about %1$s an hour and stops at %2$s a day. You can change both in Settings.</string>
+    <string name="dashboard_use_mobile_data_cost_no_limit">Uses about %1$s an hour, with no daily limit. You can change both in Settings.</string>
     <string name="dashboard_category_distribution_title">CATEGORY DISTRIBUTION</string>
     <string name="dashboard_category_distribution_help">Shows how your synthetic noise is spread across topic categories. A wider spread means trackers see a more confused profile. Categories are weighted by the targeting engine to maximize distance from your real interests.</string>
     <string name="dashboard_category_other">Other</string>

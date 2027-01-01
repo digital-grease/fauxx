@@ -19,6 +19,8 @@ import com.fauxx.data.model.IntensityLevel
 import com.fauxx.data.model.BatteryThresholdType
 import com.fauxx.data.model.MIN_ACTIVE_SEARCH_ENGINES
 import com.fauxx.engine.modules.SEARCH_ENGINE_IDS
+import com.fauxx.data.model.DEFAULT_MOBILE_DATA_LIMIT_MB
+import com.fauxx.engine.MobileDataMeter
 import com.fauxx.engine.PoisonProfileRepository
 import com.fauxx.locale.LocaleManager
 import com.fauxx.locale.SupportedLocale
@@ -51,6 +53,10 @@ data class SettingsUiState(
     val resumeOnBoot: Boolean = true,
     /** Whether synthetic page loads fetch images (see [com.fauxx.data.model.PoisonProfile.loadImages]). */
     val loadImages: Boolean = false,
+    /** Whether [loadImages] also applies on mobile data (#432). */
+    val loadImagesOnMobile: Boolean = false,
+    /** Most mobile data to use in a day, in MB; null = no limit (#432). */
+    val mobileDataLimitMb: Int? = DEFAULT_MOBILE_DATA_LIMIT_MB,
     /** Which synthetic pages are drawn as if on screen (#322, see [com.fauxx.data.model.PageRendering]). */
     val pageRendering: PageRendering = PageRendering.ALL_PAGES,
     /** Custom DNS for Fauxx's own traffic (#227). */
@@ -67,6 +73,13 @@ data class SettingsUiState(
     /** Search engines the user opted out of poisoning (issue #281). */
     val excludedSearchEngines: Set<String> = emptySet(),
 ) {
+    /** Whether pages fetch images while on mobile data, which decides what a level costs there. */
+    val imagesOnMobile: Boolean get() = loadImages && loadImagesOnMobile
+
+    /** Hours a day the engine may run; 24 when the hours start and end together. */
+    val activeHoursPerDay: Int
+        get() = (allowedHoursEnd - allowedHoursStart).let { if (it <= 0) it + 24 else it }
+
     /** Engines still in the rotation, in pool order (issue #281). */
     val activeSearchEngineCount: Int
         get() = SEARCH_ENGINE_IDS.count { it !in excludedSearchEngines }
@@ -131,7 +144,15 @@ class SettingsViewModel @Inject constructor(
     private val dataReset: DataReset,
     private val engineRecheck: EngineRecheck,
     private val webViewCapabilities: WebViewCapabilities = WebViewCapabilities.SYSTEM,
+    private val mobileData: MobileDataMeter = MobileDataMeter.NONE,
 ) : ViewModel() {
+
+    /** Mobile data used today, in bytes (#432). */
+    val mobileDataToday: StateFlow<Long> = mobileData.usedToday
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+
+    /** Whether this phone counts data per app, which the daily limit needs (#432). */
+    val mobileDataCounted: Boolean get() = mobileData.supported
 
     /** The pending [EngineRecheck] after a change to when the engine may run; see [update]. */
     private var recheckJob: Job? = null
@@ -184,6 +205,9 @@ class SettingsViewModel @Inject constructor(
     fun setThemeMode(mode: ThemeMode) { update { it.copy(themeMode = mode) } }
     fun setResumeOnBoot(v: Boolean) { update { it.copy(resumeOnBoot = v) } }
     fun setLoadImages(v: Boolean) { update { it.copy(loadImages = v) } }
+    fun setLoadImagesOnMobile(v: Boolean) { update { it.copy(loadImagesOnMobile = v) } }
+    /** Null removes the daily mobile data limit (#432). */
+    fun setMobileDataLimitMb(mb: Int?) { update { it.copy(mobileDataLimitMb = mb) } }
     fun setPageRendering(v: PageRendering) { update { it.copy(pageRendering = v) } }
     /**
      * Turning custom DNS on restores the mode the user last chose (plain only if its server is still
@@ -379,6 +403,8 @@ class SettingsViewModel @Inject constructor(
                     themeMode = new.themeMode,
                     resumeOnBoot = new.resumeOnBoot,
                     loadImages = new.loadImages,
+                    loadImagesOnMobile = new.loadImagesOnMobile,
+                    mobileDataLimitMb = new.mobileDataLimitMb,
                     pageRendering = new.pageRendering,
                     dnsMode = new.dnsMode,
                     dohProvider = new.dohProvider,
@@ -420,6 +446,8 @@ class SettingsViewModel @Inject constructor(
             themeMode = p.themeMode,
             resumeOnBoot = p.resumeOnBoot,
             loadImages = p.loadImages,
+            loadImagesOnMobile = p.loadImagesOnMobile,
+            mobileDataLimitMb = p.mobileDataLimitMb,
             pageRendering = p.pageRendering,
             dnsMode = p.dnsMode,
             dohProvider = p.dohProvider,

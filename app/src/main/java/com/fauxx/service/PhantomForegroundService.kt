@@ -416,6 +416,7 @@ internal fun engineStatusText(text: Context, state: EngineState, actionsToday: I
     EngineState.PAUSED_NETWORK_BLOCKED -> text.getString(R.string.notification_paused_network_blocked)
     EngineState.PAUSED_BATTERY -> text.getString(R.string.notification_paused_battery)
     EngineState.PAUSED_BATTERY_SAVER -> text.getString(R.string.notification_paused_battery_saver)
+    EngineState.PAUSED_MOBILE_DATA_LIMIT -> text.getString(R.string.notification_paused_mobile_data_limit)
     EngineState.PAUSED_RATE_LIMIT -> text.getString(R.string.notification_paused_rate_limit)
     EngineState.PAUSED_QUIET_HOURS -> text.getString(R.string.notification_paused_quiet_hours)
     EngineState.STOPPED -> text.getString(R.string.notification_stopped)

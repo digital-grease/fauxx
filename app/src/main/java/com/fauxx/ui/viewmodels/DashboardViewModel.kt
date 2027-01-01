@@ -15,6 +15,7 @@ import com.fauxx.di.PreferenceKeys
 import com.fauxx.engine.EngineState
 import com.fauxx.engine.IntensityPolicy
 import com.fauxx.engine.PoisonEngine
+import com.fauxx.engine.MobileDataMeter
 import com.fauxx.engine.PoisonProfileRepository
 import com.fauxx.service.PendingResume
 import com.fauxx.service.PendingResumeSource
@@ -130,6 +131,11 @@ data class DashboardUiState(
     /** Mobile-data tier (issue #62); gates the "use mobile data" one-tap action — the
      *  button only helps when this is null (mobile off), not when there's no network. */
     val mobileIntensity: IntensityLevel? = null,
+    /** Mobile data used today, in bytes, and the daily limit in MB (#432); null = no limit. */
+    val mobileDataToday: Long = 0L,
+    val mobileDataLimitMb: Int? = null,
+    /** Whether pages fetch images on mobile data, which decides what a level costs there. */
+    val imagesOnMobile: Boolean = false,
     /** The resume a resigned engine is waiting on (#346), set only while the switch is on, the
      *  engine is stopped and the resume is still ahead; the card then reads as paused. */
     val pendingResume: PendingResume? = null,
@@ -138,10 +144,11 @@ data class DashboardUiState(
     val chargingBoost: IntensityLevel? = null,
 )
 
-/** The profile with the charging boost it yields under the engine's current conditions (#316). */
+/** The profile with the charging boost it yields right now (#316) and the day's mobile data (#432). */
 private data class ProfileBundle(
     val profile: PoisonProfile,
     val chargingBoost: IntensityLevel?,
+    val mobileDataToday: Long,
 )
 
 /** Bundles the two snapshot-derived dashboard metrics so combine() keeps a single snapshot flow. */
@@ -169,6 +176,7 @@ class DashboardViewModel @Inject constructor(
     private val trackerBlocks: TrackerBlockSource = TrackerBlockSource.NONE,
     private val installedApps: InstalledApps = InstalledApps.NONE,
     pendingResumes: PendingResumeSource = PendingResumeSource.NONE,
+    mobileData: MobileDataMeter = MobileDataMeter.NONE,
 ) : ViewModel() {
 
     /**
@@ -351,8 +359,10 @@ class DashboardViewModel @Inject constructor(
         poisonEngine.healthWarnings,
         poisonEngine.engineState,
         // Same decision the engine paces by, so the card and the real rate cannot disagree.
-        combine(profileRepo.profiles, poisonEngine.rateConditions) { profile, conditions ->
-            ProfileBundle(profile, IntensityPolicy.chargingBoost(profile, conditions))
+        combine(
+            profileRepo.profiles, poisonEngine.rateConditions, mobileData.usedToday,
+        ) { profile, conditions, mobileToday ->
+            ProfileBundle(profile, IntensityPolicy.chargingBoost(profile, conditions), mobileToday)
         },
         profileSnapshotDao.observeAll().map { snaps ->
             DriftBundle(
@@ -393,6 +403,9 @@ class DashboardViewModel @Inject constructor(
             controlDivergenceKl = drift.control.klDivergence,
             hasControlSeries = drift.hasControl,
             mobileIntensity = profile.mobileIntensity,
+            mobileDataToday = bundle.mobileDataToday,
+            mobileDataLimitMb = profile.mobileDataLimitMb,
+            imagesOnMobile = profile.loadImages && profile.loadImagesOnMobile,
             pendingResume = pendingResumeShown(enabled, state, pending),
             chargingBoost = bundle.chargingBoost,
         )
@@ -433,8 +446,8 @@ class DashboardViewModel @Inject constructor(
      * One-tap opt-in to mobile data, exposed on the Dashboard for a user who sees the
      * engine paused waiting for a network — the Settings control is the same action, but
      * discoverability there is poor (see issue #38). Sets the mobile tier to LOW (issue
-     * #62 replaced the old wifi-only toggle with a per-network rate): conservative on
-     * data, and adjustable upward in Settings.
+     * #62 replaced the old wifi-only toggle with a per-network rate), the lightest level,
+     * under the daily limit (#432); both are adjustable in Settings.
      */
     fun enableMobileData() {
         viewModelScope.launch {

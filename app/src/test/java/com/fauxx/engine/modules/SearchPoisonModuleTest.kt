@@ -83,6 +83,7 @@ class SearchPoisonModuleTest {
         engineHealth: com.fauxx.data.crawllist.SearchEngineHealth = com.fauxx.data.crawllist.SearchEngineHealth.NONE,
         customPool: com.fauxx.data.custompool.CustomPoolSource = com.fauxx.data.custompool.CustomPoolSource.EMPTY,
         searchHabits: SearchHabitsSource = SearchHabitsSource.NONE,
+        mobileData: com.fauxx.engine.MobileDataMeter = com.fauxx.engine.MobileDataMeter.NONE,
     ) = SearchPoisonModule(
         queryBankManager = queryBankManager,
         grammarGenerator = grammarGenerator,
@@ -102,6 +103,7 @@ class SearchPoisonModuleTest {
         random = random,
         engineHealth = engineHealth,
         searchHabits = searchHabits,
+        mobileData = mobileData,
     )
 
     private val bankBranchRandom = object : kotlin.random.Random() {
@@ -303,6 +305,22 @@ class SearchPoisonModuleTest {
         assertTrue(result.success)
         coVerify(exactly = 1) { webViewPool.acquire() }
         coVerify(exactly = 1) { webViewPool.release(webView) }
+    }
+
+    @Test
+    fun `a session ends after the page that uses up the day's mobile data`() = runTest(testDispatcher) {
+        safeSession("best mechanical keyboards 2026")
+        every { profileRepo.getProfile().mobileDataLimitMb } returns 100
+        every { crawlListManager.isCuratedHost(any()) } returns true
+        val clicks = stubSerp(listOf("https://www.rtings.com/keyboard"))
+        val (urls, _) = captureLoads()
+        val meter = com.fauxx.support.FakeMobileDataMeter(used = 100 * com.fauxx.engine.MobileDataMeter.BYTES_PER_MB)
+
+        val result = newModule(mobileData = meter).onAction(CategoryPool.GAMING)
+
+        assertEquals("the goal only, no refinements", 1, urls.size)
+        assertTrue("and no result clicked", clicks.none { "click" in it && "JSON.stringify" !in it })
+        assertTrue("what was done still counts", result.success)
     }
 
     // (g) A blocked refinement is skipped without aborting the session.

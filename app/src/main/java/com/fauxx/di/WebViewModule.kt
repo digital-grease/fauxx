@@ -1,7 +1,9 @@
 package com.fauxx.di
 
 import com.fauxx.data.model.PageRendering
+import com.fauxx.engine.MobileDataMeter
 import com.fauxx.engine.PoisonProfileRepository
+import com.fauxx.engine.StoredMobileDataMeter
 import com.fauxx.engine.dns.CustomDns
 import com.fauxx.engine.dns.CustomDnsRouter
 import com.fauxx.engine.dns.DnsInterceptionProbe
@@ -43,11 +45,22 @@ object WebViewModule {
     /** Reads the cached profile, so the pool can call it on the main thread during acquire. */
     @Provides
     @Singleton
-    fun providePhantomBrowsingPrefs(profileRepo: PoisonProfileRepository): PhantomBrowsingPrefs =
+    fun providePhantomBrowsingPrefs(
+        profileRepo: PoisonProfileRepository,
+        mobileData: MobileDataMeter,
+    ): PhantomBrowsingPrefs =
         object : PhantomBrowsingPrefs {
-            override fun loadImages(): Boolean = profileRepo.getProfile().loadImages
+            override fun loadImages(): Boolean {
+                val profile = profileRepo.getProfile()
+                return profile.loadImages && (profile.loadImagesOnMobile || !mobileData.onMobileData)
+            }
             override fun pageRendering(): PageRendering = profileRepo.getProfile().pageRendering
         }
+
+    /** The day's mobile data (#432): counted by the engine, read by the pool and the screens. */
+    @Provides
+    @Singleton
+    fun provideMobileDataMeter(meter: StoredMobileDataMeter): MobileDataMeter = meter
 
     @Provides
     @Singleton

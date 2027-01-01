@@ -125,6 +125,17 @@ object PreferenceKeys {
     // Whether synthetic page loads fetch images (tracking pixels fire) or skip them to save data.
     val LOAD_IMAGES = booleanPreferencesKey("load_images")
 
+    // Whether LOAD_IMAGES applies on mobile data too (#432). Absent = no.
+    val LOAD_IMAGES_ON_MOBILE = booleanPreferencesKey("load_images_on_mobile")
+
+    // Daily mobile data limit in MB (#432); 0 = no limit, absent = the default limit.
+    val MOBILE_DATA_LIMIT_MB = intPreferencesKey("mobile_data_limit_mb")
+
+    // Mobile data used so far (#432): the day it belongs to (LocalDate.toEpochDay) and its bytes.
+    // Written by StoredMobileDataMeter; not part of the profile.
+    val MOBILE_DATA_DAY = androidx.datastore.preferences.core.longPreferencesKey("mobile_data_day")
+    val MOBILE_DATA_USED = androidx.datastore.preferences.core.longPreferencesKey("mobile_data_used")
+
     // Which synthetic pages are drawn as if on screen (#322): a PageRendering name.
     val PAGE_RENDERING = stringPreferencesKey("page_rendering")
 
