@@ -1,6 +1,8 @@
 package com.fauxx.engine.webview
 
+import android.annotation.SuppressLint
 import android.webkit.CookieManager
+import android.webkit.ServiceWorkerController
 import android.webkit.WebStorage
 import android.webkit.WebView
 import androidx.webkit.ProfileStore
@@ -139,6 +141,24 @@ class PersonaJarStore @Inject constructor() {
                 Timber.w(it, "cookieManager for $jarKey unavailable; using the shared jar")
                 CookieManager.getInstance()
             }
+    }
+
+    /**
+     * Turn service workers away ([ServiceWorkerRefusal], #422) in [jarKey]'s profile and in the
+     * default one, where a WebView browses when no jar could be bound. Before any page loads; asking
+     * again is harmless.
+     *
+     * Main thread only, like [cookieManagerFor] and for the same reason.
+     */
+    @SuppressLint("RequiresFeature") // Behind [isSupported], which lint cannot follow.
+    @androidx.annotation.UiThread
+    fun refuseServiceWorkers(jarKey: String?) {
+        runCatching { ServiceWorkerRefusal.applyTo(ServiceWorkerController.getInstance()) }
+            .onFailure { Timber.w(it, "Could not turn service workers away in the default profile") }
+        if (!isSupported || jarKey == null) return
+        runCatching {
+            ServiceWorkerRefusal.applyTo(ProfileStore.getInstance().getOrCreateProfile(jarKey).serviceWorkerController)
+        }.onFailure { Timber.w(it, "Could not turn service workers away in $jarKey") }
     }
 
     /**

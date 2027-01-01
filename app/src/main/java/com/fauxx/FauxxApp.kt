@@ -118,12 +118,12 @@ class FauxxApp : Application(), Configuration.Provider {
             Log.e("FauxxApp", "Failed to initialize encrypted file logging", e)
         }
 
-        // Clear All Data on a WebView without MULTI_PROFILE leaves the service workers to delete
-        // here, before WebView loads (nothing above loads it), and restarts Fauxx to get here
-        // (DataReset.WebViewData).
+        // WebView's service workers can only be deleted here, before WebView loads (nothing above
+        // loads it): once after the update that turns them away (#422), and after Clear All Data on a
+        // WebView without MULTI_PROFILE, which restarts Fauxx to get here (DataReset.WebViewData).
         try {
-            val deleted = ServiceWorkerWipe.runIfRequested(this)
-            if (deleted > 0) Timber.i("Deleted WebView's service workers ($deleted) after Clear All Data")
+            val deleted = ServiceWorkerWipe.runAtStart(this)
+            if (deleted > 0) Timber.i("Deleted WebView's service workers ($deleted)")
         } catch (e: Exception) {
             Timber.e(e, "Could not delete WebView's service workers")
         }
