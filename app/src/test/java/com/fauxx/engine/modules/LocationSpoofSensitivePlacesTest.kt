@@ -45,8 +45,14 @@ class LocationSpoofSensitivePlacesTest {
     private val tight = LocationAnchors.Anchor(41.91339, 12.48927, 180)
     private val open = LocationAnchors.Anchor(41.96575, 12.50694, 420)
 
+    /**
+     * 03:00 wherever the test runs: every persona is at its base then (#421). A fixed instant was night
+     * on one machine and, in CI's UTC, a time when some are on their way and spoof nothing.
+     */
     private class FixedClock : Clock {
-        override fun currentTimeMillis() = 1_800_000_000_000L
+        private val night = java.time.LocalDate.of(2027, 1, 15).atTime(3, 0)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        override fun currentTimeMillis() = night
         override fun elapsedRealtime() = 1_000_000L
     }
 
