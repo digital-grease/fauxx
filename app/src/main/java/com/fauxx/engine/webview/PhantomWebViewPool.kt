@@ -782,6 +782,8 @@ class PhantomWebViewPool @Inject constructor(
         // instance stays on the shared jar rather than the engine losing a WebView.
         val requestedJarKey = currentJarKey.get()
         val boundJarKey = requestedJarKey?.takeIf { jarStore.bind(webView, it) }
+        // A service worker's requests never reach the client set below, so none may install (#422).
+        jarStore.refuseServiceWorkers(boundJarKey)
 
         webView.settings.apply {
             javaScriptEnabled = true
