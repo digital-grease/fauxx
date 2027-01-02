@@ -8,7 +8,6 @@ import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,9 +30,9 @@ class LocationAnchorsTest {
         assertFalse("its only anchor leaves no room", anchors.covers(CityCoord("Nowhere", 0.0, 0.0)))
         assertFalse(anchors.covers(CityCoord("Paris, France", 48.8566, 2.3522)))
         assertFalse(anchors.loadFailed)
-        repeat(20) { assertEquals(LocationAnchors.Anchor(41.91339, 12.48927, 240), anchors.pick(rome, Random(it))) }
+        assertEquals(listOf(LocationAnchors.Anchor(41.91339, 12.48927, 240)), anchors.of(rome))
         assertEquals(90.0, LocationAnchors.Anchor(0.0, 0.0, 240).reachM, 0.0)
-        assertNull(anchors.pick(CityCoord("Paris, France", 48.8566, 2.3522), Random(1)))
+        assertTrue(anchors.of(CityCoord("Paris, France", 48.8566, 2.3522)).isEmpty())
     }
 
     @Test
@@ -62,16 +61,11 @@ class LocationAnchorsTest {
     }
 
     @Test
-    fun `an eligible city comes from the persona's region, and never from another region instead`() {
+    fun `a known region gives only its own cities, and an unknown one every city`() {
         val db = database(Random(3))
-        val eligible = { c: CityCoord -> c.name != "Medina, Saudi Arabia" && c.name != "Portland, United States" }
-        repeat(30) { assertEquals("Seattle, United States", db.randomEligibleCity("US_WEST", eligible)?.name) }
-        assertNull("no fallback to other regions", db.randomEligibleCity("MIDDLE_EAST_AFRICA", eligible))
-        val anywhere = (1..60).mapNotNull { db.randomEligibleCity(null, eligible)?.name }.toSet()
-        assertEquals(setOf("Seattle, United States", "Rome, Italy"), anywhere)
-        val unknown = (1..60).mapNotNull { db.randomEligibleCity("NO_SUCH_REGION", eligible)?.name }.toSet()
-        assertEquals("an unknown region draws from every city, as randomCity does", anywhere, unknown)
-        assertNull(db.randomEligibleCity(null) { false })
+        assertEquals(listOf("Seattle, United States", "Portland, United States"), db.citiesIn("US_WEST").map { it.name })
+        assertEquals(cities, db.citiesIn(null))
+        assertEquals(cities, db.citiesIn("NO_SUCH_REGION"))
     }
 
     // --- keeping a route within reach ---

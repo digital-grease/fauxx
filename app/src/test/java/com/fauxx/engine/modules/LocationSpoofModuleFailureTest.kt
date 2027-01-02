@@ -51,10 +51,11 @@ class LocationSpoofModuleFailureTest {
         module = LocationSpoofModule(
             context = context,
             routeGenerator = mockk(relaxed = true),
-            cityDatabase = mockk(relaxed = true),
+            whereabouts = mockk { every { at(any(), any(), any(), any()) } returns null },
             anchors = LocationAnchors { "{\"cities\": {}}" },
             profileRepo = profileRepo,
-            personaLayer = mockk { every { personaForChannel(any()) } returns null }
+            personaLayer = mockk { every { personaForChannel(any()) } returns null },
+            installSeed = com.fauxx.di.QueryGrammarSeed { 1L },
         )
     }
 

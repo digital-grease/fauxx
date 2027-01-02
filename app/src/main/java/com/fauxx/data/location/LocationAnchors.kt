@@ -6,7 +6,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.random.Random
 
 /**
  * Where Location Spoofing may put the decoy, so that no spoofed fix comes near a sensitive place
@@ -61,8 +60,8 @@ class LocationAnchors internal constructor(private val load: () -> String) {
     /** True when [city] has at least one anchor. */
     fun covers(city: CityCoord): Boolean = byCity[city.name]?.isNotEmpty() == true
 
-    /** One of [city]'s anchors, or null if the city is not covered. */
-    fun pick(city: CityCoord, random: Random): Anchor? = byCity[city.name]?.randomOrNull(random)
+    /** [city]'s anchors; none if the city is not covered. */
+    fun of(city: CityCoord): List<Anchor> = byCity[city.name].orEmpty()
 
     companion object {
         const val ASSET_PATH = "location_anchors.json"

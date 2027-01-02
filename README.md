@@ -79,7 +79,7 @@ Loads ad-supported pages from the category-weighted crawl list in a background W
 
 ### 3. Location Spoofing (experimental, off by default, see limits below)
 
-Uses Android's MockLocationProvider to feed fake GPS coordinates along plausible paths, in and around about 800 world cities. Routes are bound to the active persona's region.
+Uses Android's MockLocationProvider to feed fake GPS coordinates along plausible paths, in and around about 800 world cities. Each persona has a home city in its region, drawn by population, and a few usual places there. About once or twice a month it takes a trip to another city. Between two places Fauxx spoofs nothing for as long as the way would take, so the track never jumps faster than a person could travel.
 
 **This module does not currently do what its name suggests, and you should not rely on it.** Measured on Android 14: Fauxx registers an additional location provider of its own rather than replacing the system ones, so apps that ask for location the normal way (Play Services fused location, or the standard GPS provider) receive your real location, unaffected. Apps also do not select Fauxx's provider when asking the system to choose one. The fake coordinates are generated correctly and then largely go nowhere.
 
@@ -465,7 +465,7 @@ Fauxx is licensed under the GNU Affero General Public License v3 (AGPLv3). See [
 
 Site popularity uses the Tranco list (V. Le Pochat, T. Van Goethem, S. Tajalizadehkhoob, M. Korczyński, W. Joosen, "Tranco: A Research-Oriented Top Sites Ranking Hardened Against Manipulation", NDSS 2019), list 46YLX, available at https://tranco-list.eu/list/46YLX.
 
-Location spoofing's start points are derived from Overture Maps Foundation data (release 2026-11-18.0; places under the CDLA Permissive 2.0 license) and from OpenStreetMap data, © OpenStreetMap contributors, available under the Open Database License (https://www.openstreetmap.org/copyright), partly through OpenStreetMap US's Layercake extracts.
+Location spoofing's start points are derived from Overture Maps Foundation data (release 2026-11-18.0; places under the CDLA Permissive 2.0 license) and from OpenStreetMap data, © OpenStreetMap contributors, available under the Open Database License (https://www.openstreetmap.org/copyright), partly through OpenStreetMap US's Layercake extracts. City populations are from [Natural Earth](https://www.naturalearthdata.com), which is in the public domain.
 
 Nine city coordinates in the bundled city list were corrected from [GeoNames](https://www.geonames.org) (CC BY 4.0).
 

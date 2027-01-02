@@ -9,9 +9,11 @@ import com.fauxx.data.location.CityDatabase
 import com.fauxx.data.location.FakeRouteGenerator
 import com.fauxx.data.location.FakeRouteGenerator.MovementMode
 import com.fauxx.data.location.LocationAnchors
+import com.fauxx.data.location.PersonaWhereabouts
 import com.fauxx.data.location.RoutePoint
 import com.fauxx.data.model.PoisonProfile
 import com.fauxx.data.querybank.CategoryPool
+import com.fauxx.di.QueryGrammarSeed
 import com.fauxx.engine.PoisonProfileRepository
 import com.fauxx.util.Clock
 import io.mockk.every
@@ -38,8 +40,8 @@ class LocationSpoofSensitivePlacesTest {
     private lateinit var context: Context
     private lateinit var locationManager: LocationManager
 
-    private val rome = CityCoord("Rome, Italy", 41.9028, 12.4964, "WESTERN_EUROPE")
-    private val medina = CityCoord("Medina, Saudi Arabia", 24.5247, 39.5692, "MIDDLE_EAST_AFRICA")
+    private val rome = CityCoord("Rome, Italy", 41.9028, 12.4964, "WESTERN_EUROPE", 3_000_000)
+    private val medina = CityCoord("Medina, Saudi Arabia", 24.5247, 39.5692, "MIDDLE_EAST_AFRICA", 1_000_000)
     private val tight = LocationAnchors.Anchor(41.91339, 12.48927, 180)
     private val open = LocationAnchors.Anchor(41.96575, 12.50694, 420)
 
@@ -70,19 +72,16 @@ class LocationSpoofSensitivePlacesTest {
         every { generator.generateRoute(any(), any(), any(), any(), any()) } answers {
             (callOriginal() as List<RoutePoint>).also { routes += it }
         }
-        val cities = mockk<CityDatabase> {
-            every { randomEligibleCity(any(), any()) } answers {
-                val eligible = secondArg<(CityCoord) -> Boolean>()
-                listOf(rome, medina).filter(eligible).randomOrNull(random)
-            }
-        }
+        val cities = mockk<CityDatabase> { every { citiesIn(any()) } returns listOf(rome, medina) }
         return LocationSpoofModule(
             context = context,
             routeGenerator = generator,
-            cityDatabase = cities,
+            whereabouts = PersonaWhereabouts(cities, anchors),
             anchors = anchors,
             profileRepo = mockk<PoisonProfileRepository>(relaxed = true) { every { getProfile() } returns PoisonProfile() },
             personaLayer = mockk { every { personaForChannel(any()) } returns null },
+            installSeed = QueryGrammarSeed { seed.toLong() },
+            clock = FixedClock(),
             random = random,
         )
     }

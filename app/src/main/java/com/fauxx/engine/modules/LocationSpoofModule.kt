@@ -8,14 +8,19 @@ import timber.log.Timber
 import com.fauxx.data.db.ActionLogEntity
 import com.fauxx.data.db.LogMetadata
 import com.fauxx.data.location.CityCoord
-import com.fauxx.data.location.CityDatabase
 import com.fauxx.data.location.FakeRouteGenerator
 import com.fauxx.data.location.LocationAnchors
+import com.fauxx.data.location.PersonaWhereabouts
+import com.fauxx.data.location.RoutePoint
+import com.fauxx.data.location.Whereabouts
 import com.fauxx.data.model.ActionType
 import com.fauxx.data.querybank.CategoryPool
+import com.fauxx.di.QueryGrammarSeed
 import com.fauxx.engine.PoisonProfileRepository
 import com.fauxx.targeting.layer3.PersonaChannel
 import com.fauxx.targeting.layer3.PersonaRotationLayer
+import com.fauxx.util.Clock
+import com.fauxx.util.SystemClockImpl
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +39,11 @@ private const val MOCK_PROVIDER = MOCK_LOCATION_PROVIDER
  * Implements [LocationDiagnostics] so the UI can surface why start() failed (the silent
  * failure was the user-visible symptom in issue #48).
  *
+ * **Where (#421).** [PersonaWhereabouts] says where the persona is: in its home city or on a trip, at
+ * one of its usual places, or on the way between two. Routes play out at that place. While the
+ * persona travels, and while it walks back after a route, the module is held back ([isHeldBack]), so
+ * no two fixes are farther apart than a person could have gone in the time between them.
+ *
  * **Sensitive places (#322 item 12).** A route starts at one of [LocationAnchors]' points for a
  * city in the persona's region, and every fix stays at least [LocationAnchors.BUFFER_M] from any
  * sensitive place: medical facilities, places of worship, schools, shelters and the other places
@@ -46,12 +56,20 @@ private const val MOCK_PROVIDER = MOCK_LOCATION_PROVIDER
 class LocationSpoofModule @Inject constructor(
     @ApplicationContext private val context: Context,
     private val routeGenerator: FakeRouteGenerator,
-    private val cityDatabase: CityDatabase,
+    private val whereabouts: PersonaWhereabouts,
     private val anchors: LocationAnchors,
     private val profileRepo: PoisonProfileRepository,
     private val personaLayer: PersonaRotationLayer,
+    private val installSeed: QueryGrammarSeed,
+    private val clock: Clock = SystemClockImpl(),
     private val random: Random = Random.Default,
 ) : Module, LocationDiagnostics {
+
+    /** Whose whereabouts to follow with no persona active. Resolved off the main thread, on first use. */
+    private val installKey by lazy { "install:${installSeed.load()}" }
+
+    /** The last fix handed to the provider, which the next route has to be reachable from. */
+    @Volatile private var lastFix: RoutePoint? = null
 
     private val locationManager: LocationManager =
         context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -138,6 +156,31 @@ class LocationSpoofModule @Inject constructor(
 
     override fun isEnabled(): Boolean = profileRepo.getProfile().locationSpoofEnabled
 
+    /** On the way somewhere: nothing to spoof until the persona gets there. */
+    override fun isHeldBack(): Boolean = mockProviderAdded && whereNow() is Whereabouts.Travelling
+
+    /**
+     * Where the persona is, counting it as still on the way while it could not have got there from
+     * [lastFix] yet, or when it leaves before a route would be over. Null when it has nowhere to be.
+     *
+     * The first check covers what [PersonaWhereabouts] cannot know: where in the last route it
+     * stopped, and where the persona before a rotation was.
+     */
+    private fun whereNow(): Whereabouts? {
+        // E8 (#174): bind spoofed locations to the active persona's region so the location story
+        // corroborates the demographic one.
+        val persona = personaLayer.personaForChannel(PersonaChannel.LOCATION)
+        val now = clock.currentTimeMillis()
+        val where = whereabouts.at(persona?.id ?: installKey, persona?.region, now)
+        if (where !is Whereabouts.At) return where
+        if (now + ROUTE_MS > where.untilMs) return Whereabouts.Travelling(where.untilMs)
+        val last = lastFix ?: return where
+        val way = FakeRouteGenerator.distanceM(last.latitude, last.longitude, where.anchor.lat, where.anchor.lng)
+        // A route's fixes are dated from ROUTE_MS before it starts (see FakeRouteGenerator).
+        val ready = last.time + PersonaWhereabouts.travelMs(way) + ROUTE_MS
+        return if (now < ready) Whereabouts.Travelling(ready) else where
+    }
+
     override suspend fun onAction(category: CategoryPool): ActionLogEntity {
         if (!mockProviderAdded) {
             return ActionLogEntity(
@@ -148,17 +191,11 @@ class LocationSpoofModule @Inject constructor(
             )
         }
 
-        // E8 (#174): bind spoofed locations to the active persona's region so the
-        // location story corroborates the demographic one. Null persona (Layer 3 off,
-        // or none generated yet) keeps the unbound any-city behavior; an unmatched
-        // region hint falls back to the full list inside randomEligibleCity.
-        val persona = personaLayer.personaForChannel(PersonaChannel.LOCATION)
-        // #322 item 12: only a city with a point clear of sensitive places, and never one
-        // outside the persona's region instead.
-        val city = cityDatabase.randomEligibleCity(regionHint = persona?.region, eligible = anchors::covers)
-        val anchor = city?.let { anchors.pick(it, random) }
-        if (city == null || anchor == null) {
-            return skipped(
+        val (city, anchor) = when (val where = whereNow()) {
+            is Whereabouts.At -> where
+            // Held back before it gets here, except when the persona leaves in between.
+            is Whereabouts.Travelling -> return skipped(category, "Skipped: on the way between two places")
+            null -> return skipped(
                 category,
                 if (anchors.loadFailed) "Skipped: the list of places clear of sensitive locations failed to load"
                 else "Skipped: no city in the persona's region has a place clear of sensitive locations",
@@ -190,6 +227,7 @@ class LocationSpoofModule @Inject constructor(
         for (point in route) {
             try {
                 locationManager.setTestProviderLocation(MOCK_PROVIDER, point.toLocation())
+                lastFix = point
                 // Inter-point delay, clamped to [500ms, 30s] to avoid CPU burn or excessive blocking
                 val interDelay = (point.time - lastTime).coerceIn(500L, 30_000L)
                 lastTime = point.time
@@ -222,6 +260,7 @@ class LocationSpoofModule @Inject constructor(
     private companion object {
         const val ROUTE_POINTS = 5
         const val ROUTE_INTERVAL_MS = 5_000L
+        const val ROUTE_MS = ROUTE_POINTS * ROUTE_INTERVAL_MS
     }
 }
 
