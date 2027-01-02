@@ -24,6 +24,7 @@ internal val FIXED_DETAILS: Map<String, Int> = mapOf(
     "[BLOCKED] query suppressed by safety guard" to R.string.log_detail_search_blocked,
     "search skipped: every enabled engine is backing off after a bot check" to R.string.log_detail_search_backing_off,
     "Skipped: no room for a route clear of sensitive locations" to R.string.log_detail_location_no_room,
+    "Skipped: on the way between two places" to R.string.log_detail_location_travelling,
     "Skipped: route strayed too near a sensitive location" to R.string.log_detail_location_strayed,
     "Skipped: the list of places clear of sensitive locations failed to load" to R.string.log_detail_location_anchors_failed,
     "Skipped: no city in the persona's region has a place clear of sensitive locations" to R.string.log_detail_location_no_city,

@@ -193,6 +193,7 @@
     <string name="log_detail_search_backing_off">Recherche ignorée : tous les moteurs activés patientent après une vérification anti-robot</string>
     <string name="log_detail_location_no_room">Ignoré : pas de place pour un trajet à l\'écart des lieux sensibles</string>
     <string name="log_detail_location_strayed">Ignoré : le trajet passait trop près d\'un lieu sensible</string>
+    <string name="log_detail_location_travelling">Ignoré : en chemin entre deux lieux</string>
     <string name="log_detail_location_anchors_failed">Ignoré : la liste des lieux à l\'écart des lieux sensibles n\'a pas pu être chargée</string>
     <string name="log_detail_location_no_city">Ignoré : aucune ville de la région de la persona n\'a de lieu à l\'écart des lieux sensibles</string>
     <string name="log_detail_location_not_started">Ignoré : le module de position n\'a pas encore démarré</string>

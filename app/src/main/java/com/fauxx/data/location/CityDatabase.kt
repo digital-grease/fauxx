@@ -33,16 +33,15 @@ class CityDatabase @Inject constructor(
     }
 
     /**
-     * A random city that is [eligible], from [regionHint]'s cities when the hint names a region
-     * the database has, otherwise from all cities. Null when no such city is eligible.
+     * [regionHint]'s cities when the hint names a region the database has, otherwise all of them.
      *
-     * Unlike [randomCity], this never falls back from a known region to other regions or to a
-     * default city. Location Spoofing (#322 item 12) passes only cities with a point clear of
-     * sensitive places, and skips the action rather than spoof outside the persona's region.
+     * Unlike [randomCity], this never falls back from a known region to a default city: Location
+     * Spoofing (#322 item 12) keeps only the cities with a point clear of sensitive places, and skips
+     * the action rather than spoof outside the persona's region.
      */
-    fun randomEligibleCity(regionHint: String?, eligible: (CityCoord) -> Boolean): CityCoord? {
+    fun citiesIn(regionHint: String?): List<CityCoord> {
         val inRegion = regionHint?.let { hint -> cities.filter { it.region.contains(hint, ignoreCase = true) } }
-        return inRegion.orEmpty().ifEmpty { cities }.filter(eligible).randomOrNull(random)
+        return inRegion.orEmpty().ifEmpty { cities }
     }
 
     private fun loadCities(): List<CityCoord> {
@@ -62,7 +61,7 @@ class CityDatabase @Inject constructor(
  * A single city entry with geographic coordinates.
  *
  * @Keep: without this, R8 in release builds renames the `name` / `lat` / `lng` /
- * `region` fields, and Gson's reflection-based deserialization produces blank
+ * `region` / `population` fields, and Gson's reflection-based deserialization produces blank
  * entries — LocationSpoofModule would silently fall back to the single hardcoded
  * "New York" default.
  */
@@ -71,5 +70,10 @@ data class CityCoord(
     val name: String,
     val lat: Double,
     val lng: Double,
-    val region: String = ""
+    val region: String = "",
+    /**
+     * People in and around the city, as a weight for [PersonaWhereabouts] (#421). From Natural Earth,
+     * filled in by scripts/build_city_populations.py.
+     */
+    val population: Int = 0,
 )

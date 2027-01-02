@@ -268,6 +268,7 @@
     <string name="log_detail_search_backing_off">Поиск пропущен: все включённые поисковики ждут после проверки на бота</string>
     <string name="log_detail_location_no_room">Пропущено: нет места для маршрута вдали от чувствительных мест</string>
     <string name="log_detail_location_strayed">Пропущено: маршрут прошёл слишком близко к чувствительному месту</string>
+    <string name="log_detail_location_travelling">Пропущено: в пути между двумя местами</string>
     <string name="log_detail_location_anchors_failed">Пропущено: не удалось загрузить список мест вдали от чувствительных мест</string>
     <string name="log_detail_location_no_city">Пропущено: ни в одном городе региона личности нет места вдали от чувствительных мест</string>
     <string name="log_detail_location_not_started">Пропущено: модуль местоположения ещё не запущен</string>

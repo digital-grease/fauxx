@@ -187,6 +187,7 @@
     <string name="log_detail_search_backing_off">Search skipped: every enabled engine is backing off after a bot check</string>
     <string name="log_detail_location_no_room">Skipped: no room for a route clear of sensitive places</string>
     <string name="log_detail_location_strayed">Skipped: the route came too near a sensitive place</string>
+    <string name="log_detail_location_travelling">Skipped: on the way between two places</string>
     <string name="log_detail_location_anchors_failed">Skipped: the list of places clear of sensitive places failed to load</string>
     <string name="log_detail_location_no_city">Skipped: no city in the persona\'s region has a place clear of sensitive places</string>
     <string name="log_detail_location_not_started">Skipped: the location module has not started yet</string>

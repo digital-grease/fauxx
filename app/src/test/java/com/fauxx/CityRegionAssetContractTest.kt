@@ -47,6 +47,14 @@ class CityRegionAssetContractTest {
     }
 
     @Test
+    fun `every city a persona could live in has a population`() {
+        // #421: home cities are drawn by population, so a city without one is never anybody's home.
+        // Regenerate with scripts/build_city_populations.py if this turns red.
+        cities.filter { it.region != "UNBOUND" }.forEach { assertTrue("${it.name} has none", it.population > 0) }
+        assertTrue(cities.single { it.name == "Tokyo, Japan" }.population > 20_000_000)
+    }
+
+    @Test
     fun `every region token is a Region enum name or RUSSIA`() {
         cities.forEach { city ->
             city.region.split(" ").forEach { token ->

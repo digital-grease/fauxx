@@ -193,6 +193,7 @@
     <string name="log_detail_search_backing_off">Búsqueda omitida: todos los buscadores activados esperan tras una comprobación anti-bots</string>
     <string name="log_detail_location_no_room">Omitido: no hay espacio para una ruta lejos de lugares sensibles</string>
     <string name="log_detail_location_strayed">Omitido: la ruta pasaba demasiado cerca de un lugar sensible</string>
+    <string name="log_detail_location_travelling">Omitido: de camino entre dos lugares</string>
     <string name="log_detail_location_anchors_failed">Omitido: no se pudo cargar la lista de lugares lejos de sitios sensibles</string>
     <string name="log_detail_location_no_city">Omitido: ninguna ciudad de la región de la persona tiene un lugar lejos de sitios sensibles</string>
     <string name="log_detail_location_not_started">Omitido: el módulo de ubicación aún no se ha iniciado</string>
